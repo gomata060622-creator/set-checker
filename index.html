@@ -1377,21 +1377,38 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
       (lastSavedN() ? '<div class="note">「Excel用に保存」を押すと、保存した本はそのまま反映済みになります（もう押すボタンはありません）。<br>保存したファイルを消してしまったときだけ：<button id="pUndo" class="linkbtn" style="font-size:12px;padding:2px 6px">' + (undoAsk ? "本当に未反映に戻す（" + lastSavedN() + "冊）" : "保存し直したいので未反映に戻す") + "</button></div>" : "") +
       '<div id="pMsg" class="note" hidden></div></div>';
     if (!list.length && !tl.length && !al.length) h += '<div class="empty"><b>まだ記入はありません</b><div class="note">セットの表で、買った巻の「なし」を押すと値段を記入できます。</div></div>';
-    if (tl.length) h += '<h2 class="sec">単品（' + ttodo.length + "冊が未反映）</h2>" + tPurDays(tl);
-    if (al.length) h += '<h2 class="sec">到着（' + atodo.length + "冊が未反映）</h2>" + arrDays(al);
-    if ((tl.length || al.length) && list.length) h += '<h2 class="sec">セット本</h2>';   // 単品を上に出す（見落とさないように）
-    // 日付ごと
-    const days = new Map();
-    list.forEach((e) => { if (!days.has(e.d)) days.set(e.d, []); days.get(e.d).push(e); });
-    days.forEach((es, d) => {
-      const sum = es.reduce((a, e) => a + netP(e), 0);   // 割引後
-      h += '<section class="day"><h2 class="num"><span>' + esc(d) + "</span><span>" + es.length + "冊・" + yen(sum) + "円</span></h2>";
-      es.forEach((e) => {
-        h += '<div class="prow" data-id="' + esc(e.id) + '"><div class="pt">' + esc(e.t || "（セット名なし）") + '</div><div class="pp num">' + (e.kari ? "仮 " : "") + yen(e.p) + "円" + (e.dc > 0 ? '<span class="dctag">-' + pctTxt(e.dc) + "</span>" : "") + '</div><span class="pill ' + (e.kari ? "kari" : e.done ? "done" : "todo") + '">' + (e.kari ? "金額が仮" : e.done ? "反映済み" : "未反映") + "</span>" +
-          '<div class="pv num">' + circled(e.oi || 0) + "の列（" + esc(e.oc) + "列）　" + e.v + "巻" + (e.vt ? "　" + esc(e.vt) : "") + '</div><button type="button" class="pdel" data-id="' + esc(e.id) + '">消す</button></div>';
+    // 2026/11/30：セット・単品・到着で分けず、日付ごとにまとめて新しい順に出す（種類は各行の札で見分ける）
+    {
+      const cntA = {};
+      al.forEach((e) => { if (!e.done) cntA[e.j] = (cntA[e.j] || 0) + 1; });
+      const hm = (e) => String(new Date(e.at).getHours()).padStart(2, "0") + ":" + String(new Date(e.at).getMinutes()).padStart(2, "0");
+      const items = [];
+      list.forEach((e) => items.push({ k: "s", e: e }));
+      tl.forEach((e) => items.push({ k: "t", e: e }));
+      al.forEach((e) => items.push({ k: "a", e: e }));
+      items.sort((x, y) => (x.e.at < y.e.at ? 1 : x.e.at > y.e.at ? -1 : 0));
+      const days = new Map();
+      items.forEach((it) => { const d = it.e.d; if (!days.has(d)) days.set(d, []); days.get(d).push(it); });
+      days.forEach((its, d) => {
+        const sum = its.reduce((a, it) => a + (it.k === "s" ? netP(it.e) : it.k === "t" ? (it.e.dc > 0 ? Math.floor(it.e.p * (1 - it.e.dc)) : it.e.p) : 0), 0);
+        h += '<section class="day"><h2 class="num"><span>' + esc(d) + "</span><span>" + its.length + "冊・" + yen(sum) + "円</span></h2>";
+        its.forEach((it) => {
+          const e = it.e;
+          if (it.k === "s") {
+            h += '<div class="prow" data-id="' + esc(e.id) + '"><div class="pt">' + esc(e.t || "（セット名なし）") + '</div><div class="pp num">' + (e.kari ? "仮 " : "") + yen(e.p) + "円" + (e.dc > 0 ? '<span class="dctag">-' + pctTxt(e.dc) + "</span>" : "") + '</div><span class="pill ' + (e.kari ? "kari" : e.done ? "done" : "todo") + '">' + (e.kari ? "金額が仮" : e.done ? "反映済み" : "未反映") + "</span>" +
+              '<div class="pv num"><span class="pill">セット</span> ' + circled(e.oi || 0) + "の列（" + esc(e.oc) + "列）　" + e.v + "巻" + (e.vt ? "　" + esc(e.vt) : "") + '</div><button type="button" class="pdel" data-id="' + esc(e.id) + '">消す</button></div>';
+          } else if (it.k === "t") {
+            h += '<div class="prow tprow" data-id="' + esc(e.id) + '"><div class="pt">' + esc(e.t || e.a) + '</div><div class="pp num">' + yen(e.p) + "円" + (e.dc > 0 ? '<span class="dctag">-' + pctTxt(e.dc) + "</span>" : "") + '</div><span class="pill ' + (e.done ? "done" : "todo") + '">' + (e.done ? "反映済み" : "未反映") + "</span>" +
+              '<div class="pv num"><span class="pill">単品</span> ' + esc(e.cond) + "・" + esc(e.ship) + "・売値 " + (e.sp ? yen(e.sp) + "円" : "未定") + (e.com ? "・" + esc(e.com) : "") + (e.shop ? "・" + esc(e.shop) : "") + '</div><button type="button" class="pdel" data-id="' + esc(e.id) + '">消す</button></div>';
+          } else {
+            h += '<div class="prow arow" data-id="' + esc(e.id) + '"><div class="pt num">' + esc(e.j) + (e.t ? "　" + esc(e.t) : "") + (!e.done && cntA[e.j] > 1 ? '　<span class="pill kari">' + cntA[e.j] + "回読んだ</span>" : "") +
+              '</div><div class="pp num">' + (e.sh ? '<span class="pill">' + esc(e.sh) + "</span> " : "") + esc(hm(e)) + '</div><span class="pill ' + (e.done ? "done" : "todo") + '">' + (e.done ? "反映済み" : "未反映") + "</span>" +
+              '<div class="pv num"><span class="pill">到着</span></div><button type="button" class="pdel" data-id="' + esc(e.id) + '">消す</button></div>';
+          }
+        });
+        h += "</section>";
       });
-      h += "</section>";
-    });
+    }
     const ndone = done.length + tdone.length + adone.length;
     if (ndone) h += '<div class="actions"><button id="pClean">' + (confirmClean ? "本当に消す（反映済み " + ndone + "冊）" : "反映済みを一覧から消す（" + ndone + "冊）") + "</button>" + (confirmClean ? '<button id="pCleanNo">やめる</button>' : "") + "</div>";
     main.innerHTML = h;
