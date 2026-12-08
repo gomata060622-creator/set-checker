@@ -1,5 +1,5 @@
 {
- "made": "2026-12-03",
+ "made": "2026-12-09",
  "area": "近畿のブックオフ",
  "sales": [
   {
@@ -12,14 +12,6 @@
   },
   {
    "k": "tanjo",
-   "t": "誕生祭（2日間のイベント。中身は店のページで）",
-   "dates": [
-    "2026-12-05",
-    "2026-12-06"
-   ]
-  },
-  {
-   "k": "tanjo2",
    "t": "誕生祭（2日間のイベント。中身は店のページで）",
    "dates": [
     "2026-12-12",
@@ -36,39 +28,87 @@
   }
  ],
  "stores": {
-  "bo20252": [
-   "kansha"
-  ],
-  "bo20461": [
+  "bo20092": [
    "kansha"
   ],
   "bo20119": [
    "kansha"
   ],
-  "bo20257": [
-   "kansha"
-  ],
-  "bo20471": [
-   "kansha"
-  ],
-  "bo20522": [
-   "kanshasai",
-   "kansha"
-  ],
   "bo20242": [
    "kansha"
   ],
-  "bo20484": [
+  "bo20244": [
    "kansha"
   ],
-  "bo20457": [
+  "bo20246": [
+   "kansha"
+  ],
+  "bo20252": [
+   "kansha"
+  ],
+  "bo20257": [
+   "kansha"
+  ],
+  "bo20264": [
+   "kansha"
+  ],
+  "bo20282": [
+   "kansha"
+  ],
+  "bo20331": [
+   "kansha"
+  ],
+  "bo20336": [
+   "kansha"
+  ],
+  "bo20337": [
    "kansha"
   ],
   "bo20345": [
    "kansha"
   ],
-  "bo20264": [
+  "bo20347": [
    "kansha"
+  ],
+  "bo20367": [
+   "kansha"
+  ],
+  "bo20371": [
+   "kansha"
+  ],
+  "bo20451": [
+   "kansha"
+  ],
+  "bo20457": [
+   "kansha"
+  ],
+  "bo20461": [
+   "kansha"
+  ],
+  "bo20471": [
+   "kansha"
+  ],
+  "bo20475": [
+   "kansha"
+  ],
+  "bo20483": [
+   "kansha"
+  ],
+  "bo20484": [
+   "kansha"
+  ],
+  "bo20501": [
+   "kansha"
+  ],
+  "bo20519": [
+   "kansha"
+  ],
+  "bo20520": [
+   "kansha"
+  ],
+  "bo20522": [
+   "kansha",
+   "kanshasai"
   ],
   "bo20558": [
    "kansha"
@@ -76,70 +116,17 @@
   "bo20559": [
    "kansha"
   ],
-  "bo20092": [
-   "kansha"
-  ],
-  "bo20336": [
-   "kansha"
-  ],
-  "bo20475": [
-   "kansha"
-  ],
-  "bo20501": [
-   "kansha"
-  ],
-  "bo20520": [
-   "tanjo",
-   "kansha"
-  ],
-  "bo20244": [
-   "kansha"
-  ],
-  "bo20331": [
-   "kansha"
-  ],
-  "bo20367": [
-   "kansha"
-  ],
-  "bo20519": [
-   "kansha"
-  ],
-  "bo20282": [
-   "kansha"
-  ],
-  "bo20371": [
-   "kansha"
-  ],
-  "bo20337": [
-   "kansha"
-  ],
-  "bo20451": [
-   "kansha"
-  ],
-  "bo20347": [
-   "kansha"
-  ],
-  "bo20246": [
-   "kansha"
-  ],
-  "bo20483": [
-   "kansha"
-  ],
   "bo10808": [
-   "tanjo2"
+   "tanjo"
   ],
   "bo63003": [
-   "tanjo2"
+   "tanjo"
   ]
  },
  "news": [
   {
    "d": "2026-11-26",
    "t": "ふるいち イオンモール京都桂川店 グランドオープンセール（12月25日まで）"
-  },
-  {
-   "d": "2026-11-06",
-   "t": "BOOKOFF SUPER BAZAAR 25号八尾永畑店 リニューアルオープン"
   }
  ]
 }
