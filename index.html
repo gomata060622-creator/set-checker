@@ -356,7 +356,7 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
   <div id="cam" class="cam" hidden><video id="camV" playsinline muted></video><div class="camside"><div id="camMsg" class="note">カメラを開いています…</div><button type="button" id="camClose">カメラを閉じる</button></div></div>
   <div class="meta">
     <span id="dataInfo">データを読み込んでいます…</span>
-    <span class="btns"><button id="dataBtn" class="btn filebtn" type="button">データを読み込む</button><input id="file" type="file" hidden><button id="discBtn" class="purchbtn" type="button" aria-label="今日の割引（押すたびに なし→10%→15%→20%）">割引なし</button><button id="purchBtn" class="purchbtn" type="button">仕入れ一覧</button><button id="tanBtn" class="purchbtn" type="button">単品</button><button id="arrBtn" class="purchbtn" type="button">到着</button><button id="shelfBtn" class="purchbtn" type="button" hidden>棚</button><button id="pickBtn" class="purchbtn" type="button" hidden>注文</button><button id="homeBtn" class="purchbtn" type="button">トップ</button><button id="newsBtn" class="purchbtn" type="button">ニュース</button><button id="tourBtn" class="purchbtn" type="button">店回り</button><button id="sBulkBtn" class="purchbtn" type="button" hidden>まとめて入れる</button><button id="sAddCol" class="purchbtn" type="button" hidden>＋列を足す</button><button id="sDelCol" class="purchbtn" type="button" hidden>足した列を取り消す</button><span id="appv" style="font-size:10px;color:var(--muted);margin-left:4px">版 91</span></span>
+    <span class="btns"><button id="dataBtn" class="btn filebtn" type="button">データを読み込む</button><input id="file" type="file" hidden><button id="discBtn" class="purchbtn" type="button" aria-label="今日の割引（押すたびに なし→10%→15%→20%）">割引なし</button><button id="purchBtn" class="purchbtn" type="button">仕入れ一覧</button><button id="tanBtn" class="purchbtn" type="button">単品</button><button id="arrBtn" class="purchbtn" type="button">到着</button><button id="shelfBtn" class="purchbtn" type="button" hidden>棚</button><button id="pickBtn" class="purchbtn" type="button" hidden>注文</button><button id="homeBtn" class="purchbtn" type="button">トップ</button><button id="newsBtn" class="purchbtn" type="button">ニュース</button><button id="tourBtn" class="purchbtn" type="button">店回り</button><button id="sBulkBtn" class="purchbtn" type="button" hidden>まとめて入れる</button><button id="sAddCol" class="purchbtn" type="button" hidden>＋列を足す</button><button id="sDelCol" class="purchbtn" type="button" hidden>足した列を取り消す</button><span id="appv" style="font-size:10px;color:var(--muted);margin-left:4px">版 92</span></span>
   </div>
 </div>
 
@@ -1016,17 +1016,24 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
         stale.forEach((o) => { server.set(o.id, sv.get(o.id)); localOnly.delete(o.id); doneIds.add(o.id); });
         savePending(); saveLocal(); saveDoneIds();
       }
-    } catch (e) {}
+      return true;
+    } catch (e) { return false; }
   }
+  // 2026/12/12：前に送ろうとした「未反映」の記入（反映済みを消してしまうおそれがあるもの）
+  const risky = (o) => o.tried && (o.c || "purchases") === "purchases" && o.op === "set" && !o.undo && o.data && !o.data.done;
   async function flush() {
     if (!API || !pending.length || flushing) return;
     flushing = true;
     // 2026/11/25：前に送ろうとして返事が来なかった記入は、保存場所にはもう入っていることがある。
     //   その間にほかの端末が「反映済み」にしていたら、未反映のまま送り直すと反映済みを消してしまうので、先に確かめる
-    if (pending.some((o) => o.tried)) await dropStale();
+    // 2026/12/12：電波が弱くて確かめられなかったときは、その記入は送らずに残し、次に確かめられたときに送る
+    //   （確かめられないまま送り直して、パソコンで反映済みにした到着7冊が未反映に戻ったため）
+    let checked = true;
+    if (pending.some((o) => o.tried)) checked = await dropStale();
+    const ops = pending.filter((o) => checked || !risky(o));
     pending.forEach((o) => { o.tried = true; });
     savePending();
-    const ops = pending.slice();
+    if (!ops.length) { flushing = false; updatePurchBtn(); return; }
     const sent = (list) => {
       pending = pending.filter((p) => !list.includes(p));
       list.forEach((o) => { if ((o.c || "purchases") === "purchases") { if (o.op === "set") server.set(o.id, o.data); else server.delete(o.id); } });
@@ -1042,9 +1049,10 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
       syncOk = false; syncErr = String((e && e.message) || e);
       if (navigator.onLine && ops.length > 1) {
         let okN = 0;
-        await dropStale();
+        const ok2 = await dropStale();
         for (const o of ops) {
           if (!pending.includes(o)) continue;
+          if (!ok2 && risky(o)) continue;   // 確かめられなかった「未反映」の記入は、次に回す
           try { await api(body([o])); sent([o]); okN++; }
           catch (x) { o.fail = (o.fail || 0) + 1; syncErr = String((x && x.message) || x); if (o.fail >= 3 && !(o.data && o.data.done)) { pending = pending.filter((p) => p !== o); badOps.push(o); } }
         }
