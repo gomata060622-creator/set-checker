@@ -1,5 +1,5 @@
 {
- "made": "2026-12-09",
+ "made": "2026-12-16",
  "area": "近畿のブックオフ",
  "sales": [
   {
@@ -11,104 +11,62 @@
    ]
   },
   {
-   "k": "tanjo",
-   "t": "誕生祭（2日間のイベント。中身は店のページで）",
+   "k": "furu_xmas",
+   "t": "ふるいちクリスマスセール（特価コミック80〜100円を5冊以上で10%OFF。12/25まで）",
    "dates": [
-    "2026-12-12",
-    "2026-12-13"
+    "2026-12-16",
+    "2026-12-17",
+    "2026-12-18",
+    "2026-12-19",
+    "2026-12-20",
+    "2026-12-21",
+    "2026-12-22",
+    "2026-12-23",
+    "2026-12-24",
+    "2026-12-25"
    ]
   },
   {
-   "k": "kanshasai",
-   "t": "感謝祭（2日間のイベント。中身は店のページで）",
+   "k": "furu_day",
+   "t": "ふるいちの日（古本全品10%OFF）",
    "dates": [
-    "2026-12-12",
-    "2026-12-13"
+    "2026-12-21"
    ]
   }
  ],
  "stores": {
-  "bo20092": [
-   "kansha"
-  ],
-  "bo20119": [
-   "kansha"
-  ],
-  "bo20242": [
-   "kansha"
-  ],
-  "bo20244": [
-   "kansha"
-  ],
-  "bo20246": [
-   "kansha"
-  ],
   "bo20252": [
-   "kansha"
-  ],
-  "bo20257": [
-   "kansha"
-  ],
-  "bo20264": [
-   "kansha"
-  ],
-  "bo20282": [
-   "kansha"
-  ],
-  "bo20331": [
-   "kansha"
-  ],
-  "bo20336": [
-   "kansha"
-  ],
-  "bo20337": [
-   "kansha"
-  ],
-  "bo20345": [
-   "kansha"
-  ],
-  "bo20347": [
-   "kansha"
-  ],
-  "bo20367": [
-   "kansha"
-  ],
-  "bo20371": [
-   "kansha"
-  ],
-  "bo20451": [
-   "kansha"
-  ],
-  "bo20457": [
    "kansha"
   ],
   "bo20461": [
    "kansha"
   ],
+  "bo20119": [
+   "kansha"
+  ],
+  "bo20257": [
+   "kansha"
+  ],
   "bo20471": [
    "kansha"
   ],
-  "bo20475": [
+  "bo20522": [
    "kansha"
   ],
-  "bo20483": [
+  "bo20242": [
    "kansha"
   ],
   "bo20484": [
    "kansha"
   ],
-  "bo20501": [
+  "bo20457": [
    "kansha"
   ],
-  "bo20519": [
+  "bo20345": [
    "kansha"
   ],
-  "bo20520": [
+  "bo20264": [
    "kansha"
-  ],
-  "bo20522": [
-   "kansha",
-   "kanshasai"
   ],
   "bo20558": [
    "kansha"
@@ -116,11 +74,241 @@
   "bo20559": [
    "kansha"
   ],
-  "bo10808": [
-   "tanjo"
+  "bo20092": [
+   "kansha"
   ],
-  "bo63003": [
-   "tanjo"
+  "bo20336": [
+   "kansha"
+  ],
+  "bo20475": [
+   "kansha"
+  ],
+  "bo20501": [
+   "kansha"
+  ],
+  "bo20520": [
+   "kansha"
+  ],
+  "bo20244": [
+   "kansha"
+  ],
+  "bo20331": [
+   "kansha"
+  ],
+  "bo20367": [
+   "kansha"
+  ],
+  "bo20519": [
+   "kansha"
+  ],
+  "bo20282": [
+   "kansha"
+  ],
+  "bo20371": [
+   "kansha"
+  ],
+  "bo20337": [
+   "kansha"
+  ],
+  "bo20451": [
+   "kansha"
+  ],
+  "bo20347": [
+   "kansha"
+  ],
+  "bo20246": [
+   "kansha"
+  ],
+  "bo20483": [
+   "kansha"
+  ],
+  "fr0013": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0018": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0032": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0121": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0150": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0015": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0023": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0024": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0025": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0028": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0029": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0030": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0033": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0034": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0036": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0037": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0039": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0040": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0041": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0042": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0052": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0053": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0060": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0061": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0068": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0091": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0093": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0096": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0105": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0107": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0112": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0117": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0134": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0149": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0005": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0006": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0012": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0014": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0021": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0031": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0038": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0063": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0066": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0073": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0077": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0085": [
+   "furu_xmas",
+   "furu_day"
+  ],
+  "fr0153": [
+   "furu_xmas",
+   "furu_day"
   ]
  },
  "news": [
