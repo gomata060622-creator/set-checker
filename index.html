@@ -222,6 +222,10 @@ td.own .mark { font-size: 9px; font-weight: 400; color: var(--miss-fg); margin-l
 .shelfhead { font-weight: 700; padding: 10px 4px 4px; border-bottom: 2px solid var(--accent); margin-top: 6px; }
 .avgl { font-size: 13px; margin-top: 2px; color: var(--good); }
 .kname { color: #8a3ab9; font-weight: 700; font-size: 11px; }
+.krimgs { display: flex; flex-wrap: wrap; gap: 6px; }
+.krimgs img { height: 120px; max-width: 45%; object-fit: contain; border-radius: 4px; border: 1px solid var(--line); cursor: pointer; }
+.newsrow .krimgs img { height: 72px; }
+.krpill { color: #8a3ab9; border: 1px solid #8a3ab9; border-radius: 999px; padding: 0 6px; font-size: 11px; font-weight: 700; }
 .hist { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .hist h2 { margin: 0; font-size: 14px; padding: 8px 12px; background: var(--accent-soft); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .hrow { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; border-top: 1px solid var(--line); padding: 4px 6px 4px 12px; }
@@ -757,6 +761,7 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
     if (back) back.addEventListener("click", () => showList(lastList.intro));
     setupHbar(keepScroll);
     fillSetImg(s);
+    fillKrImgs(main);
     main.querySelectorAll("td.own.tap").forEach((td) => td.addEventListener("click", () => {
       if (bulk && bulk.si === si) bulkTap(td); else openEditor(si, +td.dataset.oi, +td.dataset.v);
     }));
@@ -1947,6 +1952,8 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
       if (x) { KR = x; try { localStorage.setItem("sc_kr", JSON.stringify(KR)); } catch (e) {} }
     } catch (e) {}
     if (curView.type === "home") { if (DATA && !DATA.sample) showHome(); } else rerender();
+    // Wi-Fiのときは、まだないKronosの写真を裏で取っておく（店で電波がなくても出るように）
+    try { const cn = navigator.connection; if (cn && cn.type === "wifi") setTimeout(() => krImgBatch(), 3000); } catch (e) {}
   }
   const krCache = new Map();
   function krOf(s) {
@@ -1965,8 +1972,100 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
     its.forEach((it) => (it.n || []).forEach((n) => ns.push(n)));
     ns.sort((x, y) => String(y[0]).localeCompare(String(x[0])));
     const kn = (n) => '<div class="kn"><span class="d num">' + esc(String(n[0]).slice(5)) + "</span>" + esc(n[1]) + "</div>";
-    let h = '<div class="kh kr"><div class="kt"><span class="kname">Kronos</span></div>' + ns.map(kn).join("");
+    let h = '<div class="kh kr"><div class="kt"><span class="kname">Kronos</span></div>' + ns.map(kn).join("") + krImgBox(its);
     return h + "</div>";
+  }
+
+  // ---------- Kronosの写真（背表紙など。2026-12-17） ----------
+  //   data/krimg/ASIN.bin ＝ iv(12バイト)＋AES-GCMの暗号文。鍵は kronos.json の ks（塩）で1回だけ作って全部の写真に使う。
+  //   取った写真はスマホの中（sc-krimg）に残すので、2回目からは電波なしで出る。
+  const KIMGC = "sc-krimg";
+  let krKey = null, krKeySalt = null, krImgRun = null;
+  async function krKeyGet() {
+    if (!KEY || !KR || !KR.ks || !window.crypto || !crypto.subtle) return null;
+    if (krKey && krKeySalt === KR.ks) return krKey;
+    const b = (t) => Uint8Array.from(atob(t), (ch) => ch.charCodeAt(0));
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(KEY), "PBKDF2", false, ["deriveKey"]);
+    krKey = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: b(KR.ks), iterations: 200000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+    krKeySalt = KR.ks;
+    return krKey;
+  }
+  async function krImgGet(a, c) {
+    const u = "./krimg/" + a;
+    const hit = await c.match(u);
+    if (hit) return hit.blob();
+    if (!navigator.onLine) return null;
+    const k = await krKeyGet();
+    if (!k) return null;
+    const r = await fetch("data/krimg/" + a + ".bin", { cache: "no-cache" });
+    if (!r.ok) return null;
+    const buf = new Uint8Array(await r.arrayBuffer());
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(0, 12) }, k, buf.slice(12));
+    const blob = new Blob([pt], { type: "image/jpeg" });
+    await c.put(u, new Response(blob, { headers: { "Content-Type": "image/jpeg" } }));
+    return blob;
+  }
+  // 写真のあるKronosの項目から、出す写真のASIN（多すぎると重いので6枚まで）
+  function krImgBox(its, max) {
+    const as = [...new Set(its.filter((it) => it.img).map((it) => (it.a || [])[0]).filter(Boolean))].slice(0, max || 6);
+    return as.length ? '<div class="krimgs" data-a="' + esc(as.join(",")) + '"></div>' : "";
+  }
+  async function fillKrImgs(root) {
+    const boxes = [...(root || document).querySelectorAll(".krimgs[data-a]")];
+    if (!boxes.length) return;
+    let c;
+    try { c = await caches.open(KIMGC); } catch (e) { return; }
+    for (const box of boxes) {
+      if (box.dataset.done) continue;
+      box.dataset.done = "1";
+      for (const a of box.dataset.a.split(",").filter(Boolean)) {
+        let b = null;
+        try { b = await krImgGet(a, c); } catch (e) {}
+        if (!box.isConnected) return;   // ほかの画面に移った
+        if (!b) continue;
+        const im = document.createElement("img");
+        im.src = URL.createObjectURL(b); im.alt = ""; im.loading = "lazy";
+        im.addEventListener("click", (e) => {
+          e.stopPropagation();
+          sheet.innerHTML = '<img class="bigimg" src="' + im.src + '" alt=""><div class="row"><button type="button" id="edClose">閉じる</button></div>';
+          sheet.hidden = false;
+          $("edClose").addEventListener("click", closeEditor);
+        });
+        box.appendChild(im);
+      }
+    }
+  }
+  // 単品（作品名なし・ASINだけ）のKronosの項目
+  function krSingle(a) {
+    a = String(a || "").toUpperCase();
+    if (!KR || !KR.items || !a) return null;
+    return KR.items.find((it) => !(it.w && it.w.length) && (it.a || []).includes(a)) || null;
+  }
+  function krSingleHtml(a) {
+    const it = krSingle(a);
+    if (!it) return "";
+    const ns = (it.n || []).slice().sort((x, y) => String(y[0]).localeCompare(String(x[0])));
+    return '<div class="kh kr"><div class="kt"><span class="kname">Kronos</span></div>' + ns.map((n) => '<div class="kn"><span class="d num">' + esc(String(n[0]).slice(5)) + "</span>" + esc(n[1]) + "</div>").join("") + krImgBox([it]) + "</div>";
+  }
+  // まだスマホにないKronosの写真を取る（電波のあるときだけ。1枚ずつ）
+  async function krImgBatch(say) {
+    if (krImgRun || !KR || !KR.items || !navigator.onLine) return { done: 0, fail: 0, all: 0 };
+    krImgRun = { stop: false };
+    let done = 0, fail = 0;
+    const as = [...new Set(KR.items.filter((it) => it.img).map((it) => (it.a || [])[0]).filter(Boolean))];
+    try {
+      const c = await caches.open(KIMGC);
+      for (const a of as) {
+        if (krImgRun.stop || !navigator.onLine) break;
+        if (await c.match("./krimg/" + a)) continue;
+        try { if (await krImgGet(a, c)) done++; else fail++; } catch (e) { fail++; }
+        if (say && (done + fail) % 10 === 0) say("Kronosの写真を保存しています " + (done + fail));
+      }
+      // 一覧から消えた本の写真は、スマホからも消す
+      const keep = new Set(as);
+      for (const req of await c.keys()) { const a = new URL(req.url).pathname.split("/").pop(); if (!keep.has(a)) await c.delete(req); }
+    } catch (e) {} finally { krImgRun = null; }
+    return { done, fail, all: as.length };
   }
 
 
@@ -2110,7 +2209,10 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
   let showNews = function () {
     curView = { type: "news" };
     const rows = [];
-    ((KR && KR.items) || []).forEach((it) => (it.n || []).forEach((n) => rows.push({ src: "Kronos", d: String(n[0]), t: n[1], w: (it.w || [""])[0], it })));
+    // 単品（作品名なし）はニュースに出さない（バーコードを読んだときに出す）。セット・作品は新しいものから150件まで（多いと重く、一覧が埋まるため）
+    const krRows = [];
+    ((KR && KR.items) || []).filter((it) => it.w && it.w.length).forEach((it) => (it.n || []).forEach((n) => krRows.push({ src: "Kronos", d: String(n[0]), t: n[1], w: it.w[0], it })));
+    krRows.sort((x, y) => y.d.localeCompare(x.d)).slice(0, 150).forEach((r) => rows.push(r));
     // セットの小部屋（ソルーさんのひとこと）：セットデータにあるセットの、最近のもの
     if (KH && DATA && !DATA.sample) {
       const seen = new Set();
@@ -2137,11 +2239,12 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
       let lastC = null;
       rows.forEach((r) => {
         if (byShelf && r.sh.corner !== lastC) { lastC = r.sh.corner; h += '<div class="shelfhead">' + esc(r.sh.corner) + "</div>"; }
-        h += '<button type="button" class="item newsrow" data-w="' + esc(r.w) + '"' + (r.si != null ? ' data-si="' + r.si + '"' : "") + '><div class="sub num"><span>' + esc(r.d.slice(5)) + '</span><span class="' + (r.src === "Kronos" ? "kname" : "") + '">' + r.src + "</span>" + (has(r) ? '<span class="chip">登録済み</span>' : "") + '</div><div class="t">' + esc(r.w) + '</div><div class="au">' + esc(r.t) + "</div>" + limHtml(r) + '<div class="shelf">棚：' + esc(r.sh.label) + (r.sh.src ? "" : "（推測）") + "</div></button>";
+        h += '<button type="button" class="item newsrow" data-w="' + esc(r.w) + '"' + (r.si != null ? ' data-si="' + r.si + '"' : "") + '><div class="sub num"><span>' + esc(r.d.slice(5)) + '</span><span class="' + (r.src === "Kronos" ? "kname" : "") + '">' + r.src + "</span>" + (has(r) ? '<span class="chip">登録済み</span>' : "") + '</div><div class="t">' + esc(r.w) + '</div><div class="au">' + esc(r.t) + "</div>" + (r.it ? krImgBox([r.it], 1) : "") + limHtml(r) + '<div class="shelf">棚：' + esc(r.sh.label) + (r.sh.src ? "" : "（推測）") + "</div></button>";
       });
       h += "</section>";
     }
     main.innerHTML = h;
+    fillKrImgs(main);
     main.querySelectorAll("[data-ns]").forEach((b) => b.addEventListener("click", () => { localStorage.setItem("sc_news_shelf", b.dataset.ns); showNews(); }));
     main.querySelectorAll(".newsrow").forEach((b) => b.addEventListener("click", () => { if (b.dataset.si) { showSet(+b.dataset.si, -1, false); } else { q.value = b.dataset.w; search(b.dataset.w); } window.scrollTo(0, 0); }));
   };
@@ -2415,7 +2518,8 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
         }
       };
       await Promise.all([work(), work(), work(), work()]);
-      say((imgRun.stop ? "止めました。" : "終わりました。") + "画像 " + (done - fail) + "枚を保存（" + all.length + "セット）" + (fail ? "・取れなかった画像 " + fail + "枚" : "") + (all.filter((a) => !IMGIDS[a]).length ? "・まだ一覧にないセット " + all.filter((a) => !IMGIDS[a]).length : ""));
+      const kr = imgRun.stop ? { done: 0, fail: 0 } : await krImgBatch(say);
+      say((imgRun.stop ? "止めました。" : "終わりました。") + "画像 " + (done - fail) + "枚を保存（" + all.length + "セット）" + (kr.done || kr.fail ? "・Kronosの写真 " + kr.done + "枚" + (kr.fail ? "（取れなかった " + kr.fail + "枚）" : "") : "") + (fail ? "・取れなかった画像 " + fail + "枚" : "") + (all.filter((a) => !IMGIDS[a]).length ? "・まだ一覧にないセット " + all.filter((a) => !IMGIDS[a]).length : ""));
     } catch (e) {
       say("止まりました：" + ((e && e.message) || "エラー") + "（もう一度押すと続きから取ります）");
     } finally { imgRun = null; }
@@ -2485,7 +2589,7 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
     const pre = TSET.alert && isPre(r), bought = allT().some((e) => e.a === r.asin && e.d === today());
     return '<div class="trow' + (pre ? " tpre" : "") + '" data-id="' + esc(r.id) + '">' +
       '<div class="tl">' + (r.img ? '<img src="' + esc(r.img) + '" alt="" loading="lazy">' : '<div class="noimg">画像なし</div>') + (pre ? '<div class="pretag">プレ値</div>' : "") + graphBox(r, 112, 64, 300, 170) + "</div>" +
-      '<div class="tr"><div class="tt">' + (bought ? '<span class="pill done">仕入れ済</span> ' : "") + (r.asin && isFav(r.asin) ? '<span class="favmark">★</span> ' : "") + esc(r.t || "（書名なし）") + "</div>" +
+      '<div class="tr"><div class="tt">' + (bought ? '<span class="pill done">仕入れ済</span> ' : "") + (r.asin && isFav(r.asin) ? '<span class="favmark">★</span> ' : "") + (r.asin && krSingle(r.asin) ? '<span class="krpill">Kronos</span> ' : "") + esc(r.t || "（書名なし）") + "</div>" +
       '<div class="tcols num"><div>' +
         "JAN " + esc(r.jan || "-") + "<br>" + esc(r.bind || "") + "<br>" +
         "順位: <b class=\"red\">" + ynum(r.rank) + "</b> 位<br>" +
@@ -2809,6 +2913,7 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
     let h = '<section class="head"><h1>' + esc(r.t) + '</h1><div class="note num">ASIN ' + esc(r.asin) + "　JAN " + esc(r.jan || "-") + "　" + esc(r.bind) + "</div>" +
       '<div class="tdg">' + (r.img ? '<img src="' + esc(r.img) + '" alt="">' : "") + graphBox(r, 300, 180, 900, 540) + "</div>" +
       (r.bo ? '<div class="note">ブックオフの棚：<b>' + esc(r.bo) + "</b></div>" : "") +
+      krSingleHtml(r.asin) +
       '<table class="tdt num"><tr><th>順位</th><td>' + ynum(r.rank) + " 位</td></tr>" +
       "<tr><th>新品最安値" + (r.newL ? "（" + esc(r.newL) + "）" : "") + "</th><td>" + ynum(r.newP) + " 円</td></tr>" +
       '<tr><th>　粗利益</th><td class="' + rcls(np) + '">' + ynum(np) + " 円</td></tr><tr><th>　目標利益達成額</th><td>" + ynum(targetOf(r, r.newP)) + " 円</td></tr>" +
@@ -2825,6 +2930,7 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
     $("tdFav").addEventListener("click", () => { toggleFav(r); showTDet(r.id); });
     $("tdOff").addEventListener("click", () => loadOffers(r));
     if (r.offers) renderOffers(r);
+    fillKrImgs(main);
     window.scrollTo(0, 0);
     updateTanBtn();
   }
@@ -3028,7 +3134,7 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
     sheet.hidden = false;
     $("edClose").addEventListener("click", closeEditor);
     $("tsImg").addEventListener("click", () => imgBatch(() => $("tsImgMsg")));
-    $("tsImgStop").addEventListener("click", () => { if (imgRun) imgRun.stop = true; });
+    $("tsImgStop").addEventListener("click", () => { if (imgRun) imgRun.stop = true; if (krImgRun) krImgRun.stop = true; });
     if (imgRun) $("tsImgMsg").textContent = "取っています…";
     $("tsSave").addEventListener("click", () => {
       KK = String($("tsKey").value || "").trim();
