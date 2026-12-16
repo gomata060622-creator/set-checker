@@ -2036,6 +2036,7 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
     });
     const boxes = [...root.querySelectorAll(".krimgs[data-a]")];
     if (!boxes.length) return;
+    const lists = boxes.map((box) => { const a = box.dataset.a.split(",").filter(Boolean); delete box.dataset.a; return a; });   // 2回呼ばれても2重に入れない
     let c;
     try { c = await caches.open(KIMGC); } catch (e) { return; }
     const put = (box, a, b) => {
@@ -2046,8 +2047,8 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
     };
     // 1回目：スマホの中にある写真だけを、全部の枠に先に入れる。2回目：ないものを取りに行く（電波が弱くても、ある写真は先に出る）
     const todo = [];
-    for (const box of boxes) {
-      for (const a of box.dataset.a.split(",").filter(Boolean)) {
+    for (const [bi, box] of boxes.entries()) {
+      for (const a of lists[bi]) {
         if (!box.isConnected) return;   // ほかの画面に移った
         if (KRURL.has(a)) { put(box, a); continue; }
         let b = null;
@@ -2084,9 +2085,9 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
     return krImgRun.p;
   }
   async function krImgBatchRun(say) {
-    let done = 0, fail = 0;
-    const as = [...new Set(KR.items.flatMap(krImgAs))];
+    let done = 0, fail = 0, as = [];
     try {
+      as = [...new Set(KR.items.flatMap(krImgAs))];
       const c = await caches.open(KIMGC);
       for (const a of as) {
         if (krImgRun.stop || !navigator.onLine) break;
