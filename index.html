@@ -225,6 +225,8 @@ td.own .mark { font-size: 9px; font-weight: 400; color: var(--miss-fg); margin-l
 .krimgs { display: flex; flex-wrap: wrap; gap: 6px; }
 .krimgs img { height: 120px; max-width: 45%; object-fit: contain; border-radius: 4px; border: 1px solid var(--line); cursor: pointer; }
 .newsrow .krimgs img { height: 72px; }
+.krimgs[data-a] { min-height: 72px; }
+.kh .krimgs[data-a] { min-height: 120px; }
 .krpill { color: #8a3ab9; border: 1px solid #8a3ab9; border-radius: 999px; padding: 0 6px; font-size: 11px; font-weight: 700; }
 .hist { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .hist h2 { margin: 0; font-size: 14px; padding: 8px 12px; background: var(--accent-soft); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -1980,24 +1982,29 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
   //   data/krimg/ASIN.bin ＝ iv(12バイト)＋AES-GCMの暗号文。鍵は kronos.json の ks（塩）で1回だけ作って全部の写真に使う。
   //   取った写真はスマホの中（sc-krimg）に残すので、2回目からは電波なしで出る。
   const KIMGC = "sc-krimg";
-  let krKey = null, krKeySalt = null, krImgRun = null;
-  async function krKeyGet() {
-    if (!KEY || !KR || !KR.ks || !window.crypto || !crypto.subtle) return null;
-    if (krKey && krKeySalt === KR.ks) return krKey;
-    const b = (t) => Uint8Array.from(atob(t), (ch) => ch.charCodeAt(0));
-    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(KEY), "PBKDF2", false, ["deriveKey"]);
-    krKey = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: b(KR.ks), iterations: 200000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  let krKeyP = null, krKeySalt = null, krImgRun = null;
+  const KRURL = new Map();   // ASIN → 写真の object URL（画面を作り直すたびに作らないよう使い回す）
+  // 写真のあるASIN（kronos.json の img に配列で入っている。古い形の 1 は最初のASIN）
+  const krImgAs = (it) => (Array.isArray(it.img) ? it.img : it.img ? [(it.a || [])[0]] : []).filter(Boolean);
+  function krKeyGet() {
+    if (!KEY || !KR || !KR.ks || !window.crypto || !crypto.subtle) return Promise.resolve(null);
+    if (krKeyP && krKeySalt === KR.ks) return krKeyP;   // 鍵づくり（20万回）は1回だけ。作っている途中なら、それを待つ
     krKeySalt = KR.ks;
-    return krKey;
+    const b = (t) => Uint8Array.from(atob(t), (ch) => ch.charCodeAt(0));
+    krKeyP = crypto.subtle.importKey("raw", new TextEncoder().encode(KEY), "PBKDF2", false, ["deriveKey"])
+      .then((base) => crypto.subtle.deriveKey({ name: "PBKDF2", salt: b(KR.ks), iterations: 200000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]))
+      .catch(() => { krKeyP = null; return null; });
+    return krKeyP;
   }
-  async function krImgGet(a, c) {
+  async function krImgGet(a, c, cacheOnly) {
     const u = "./krimg/" + a;
     const hit = await c.match(u);
     if (hit) return hit.blob();
-    if (!navigator.onLine) return null;
+    if (cacheOnly || !navigator.onLine) return null;
     const k = await krKeyGet();
     if (!k) return null;
-    const r = await fetch("data/krimg/" + a + ".bin", { cache: "no-cache" });
+    // 店で電波が弱いときに止まらないよう、8秒で切る
+    const r = await fetch("data/krimg/" + a + ".bin", { cache: "no-cache", signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
     if (!r.ok) return null;
     const buf = new Uint8Array(await r.arrayBuffer());
     const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(0, 12) }, k, buf.slice(12));
@@ -2007,32 +2014,53 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
   }
   // 写真のあるKronosの項目から、出す写真のASIN（多すぎると重いので6枚まで）
   function krImgBox(its, max) {
-    const as = [...new Set(its.filter((it) => it.img).map((it) => (it.a || [])[0]).filter(Boolean))].slice(0, max || 6);
-    return as.length ? '<div class="krimgs" data-a="' + esc(as.join(",")) + '"></div>' : "";
+    const as = [...new Set(its.flatMap(krImgAs))].slice(0, max || 6);
+    if (!as.length) return "";
+    // もう読んだ写真は、その場で入れる（ちらつかないように）
+    const have = as.filter((a) => KRURL.has(a));
+    const rest = as.filter((a) => !KRURL.has(a));
+    return '<div class="krimgs"' + (rest.length ? ' data-a="' + esc(rest.join(",")) + '"' : "") + ">" + have.map((a) => '<img src="' + KRURL.get(a) + '" alt="" data-big="1">').join("") + "</div>";
+  }
+  function krBig(src) {
+    sheet.innerHTML = '<img class="bigimg" src="' + src + '" alt=""><div class="row"><button type="button" id="edClose">閉じる</button></div>';
+    sheet.hidden = false;
+    $("edClose").addEventListener("click", closeEditor);
   }
   async function fillKrImgs(root) {
-    const boxes = [...(root || document).querySelectorAll(".krimgs[data-a]")];
+    root = root || document;
+    // 押すと大きく出す（その場で入れた写真も含めて）
+    root.querySelectorAll(".krimgs").forEach((box) => {
+      if (box.dataset.bound) return;
+      box.dataset.bound = "1";
+      box.addEventListener("click", (e) => { const im = e.target.closest("img"); if (im) { e.stopPropagation(); krBig(im.src); } });
+    });
+    const boxes = [...root.querySelectorAll(".krimgs[data-a]")];
     if (!boxes.length) return;
     let c;
     try { c = await caches.open(KIMGC); } catch (e) { return; }
+    const put = (box, a, b) => {
+      if (!KRURL.has(a)) KRURL.set(a, URL.createObjectURL(b));
+      const im = document.createElement("img");
+      im.src = KRURL.get(a); im.alt = "";
+      box.appendChild(im);
+    };
+    // 1回目：スマホの中にある写真だけを、全部の枠に先に入れる。2回目：ないものを取りに行く（電波が弱くても、ある写真は先に出る）
+    const todo = [];
     for (const box of boxes) {
-      if (box.dataset.done) continue;
-      box.dataset.done = "1";
       for (const a of box.dataset.a.split(",").filter(Boolean)) {
-        let b = null;
-        try { b = await krImgGet(a, c); } catch (e) {}
         if (!box.isConnected) return;   // ほかの画面に移った
-        if (!b) continue;
-        const im = document.createElement("img");
-        im.src = URL.createObjectURL(b); im.alt = ""; im.loading = "lazy";
-        im.addEventListener("click", (e) => {
-          e.stopPropagation();
-          sheet.innerHTML = '<img class="bigimg" src="' + im.src + '" alt=""><div class="row"><button type="button" id="edClose">閉じる</button></div>';
-          sheet.hidden = false;
-          $("edClose").addEventListener("click", closeEditor);
-        });
-        box.appendChild(im);
+        if (KRURL.has(a)) { put(box, a); continue; }
+        let b = null;
+        try { b = await krImgGet(a, c, true); } catch (e) {}
+        if (b) put(box, a, b); else todo.push([box, a]);
       }
+    }
+    for (const [box, a] of todo) {
+      if (!box.isConnected) continue;
+      if (KRURL.has(a)) { put(box, a); continue; }
+      let b = null;
+      try { b = await krImgGet(a, c); } catch (e) {}
+      if (b && box.isConnected) put(box, a, b);
     }
   }
   // 単品（作品名なし・ASINだけ）のKronosの項目
@@ -2048,11 +2076,16 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
     return '<div class="kh kr"><div class="kt"><span class="kname">Kronos</span></div>' + ns.map((n) => '<div class="kn"><span class="d num">' + esc(String(n[0]).slice(5)) + "</span>" + esc(n[1]) + "</div>").join("") + krImgBox([it]) + "</div>";
   }
   // まだスマホにないKronosの写真を取る（電波のあるときだけ。1枚ずつ）
-  async function krImgBatch(say) {
-    if (krImgRun || !KR || !KR.items || !navigator.onLine) return { done: 0, fail: 0, all: 0 };
+  function krImgBatch(say) {
+    if (krImgRun) return krImgRun.p;   // 動いている途中なら、それが終わるのを待つ
+    if (!KR || !KR.items || !navigator.onLine) return Promise.resolve({ done: 0, fail: 0, all: 0 });
     krImgRun = { stop: false };
+    krImgRun.p = krImgBatchRun(say);
+    return krImgRun.p;
+  }
+  async function krImgBatchRun(say) {
     let done = 0, fail = 0;
-    const as = [...new Set(KR.items.filter((it) => it.img).map((it) => (it.a || [])[0]).filter(Boolean))];
+    const as = [...new Set(KR.items.flatMap(krImgAs))];
     try {
       const c = await caches.open(KIMGC);
       for (const a of as) {
@@ -2063,7 +2096,7 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
       }
       // 一覧から消えた本の写真は、スマホからも消す
       const keep = new Set(as);
-      for (const req of await c.keys()) { const a = new URL(req.url).pathname.split("/").pop(); if (!keep.has(a)) await c.delete(req); }
+      if (as.length) for (const req of await c.keys()) { const a = new URL(req.url).pathname.split("/").pop(); if (!keep.has(a)) await c.delete(req); }
     } catch (e) {} finally { krImgRun = null; }
     return { done, fail, all: as.length };
   }
