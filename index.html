@@ -2568,7 +2568,7 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
   }
   function feeOf(r, price, fba) { return feeParts(r, price, fba).total; }
   // サイズで発送方法を決める（00仕入れリストの仕入予定と同じ決め方）
-  //   ネコポス（厚さ3.1cmまで・長い辺34cm・3辺60cm・1kgまで）→ 自己発送／それより大きい（クリポ・宅急便）→ FBA
+  //   ネコポス（厚さ3.1cmまで・長い辺34cm・3辺60cm・1kgまで）・クリポ（厚さは下の上限・長い辺34cm・3辺60cm・2kgまで）→ 自己発送／それより大きい（宅急便）→ FBA（2026/12/25 クリポを自己発送に変えた）
   //   クリポの厚さの上限は、DVD・ブルーレイ・ゲームは3.5cm、本は3.9cm
   function shipBySize(p) {
     const h = p.packageHeight, w = p.packageWidth, l = p.packageLength, g = p.packageWeight;
@@ -2584,7 +2584,7 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
     else if (san <= 80 && kg <= 5) size = "80サイズ";
     else if (san <= 100 && kg <= 10) size = "100サイズ";
     else size = "100サイズ超";
-    return { size, ship: size === "ネコポス" ? "自己発送" : "FBA", txt: d.map((x) => x.toFixed(1)).join("×") + "cm" + (kg ? "・" + Math.round(kg * 1000) + "g" : "") };
+    return { size, ship: size === "ネコポス" || size === "クリポ" ? "自己発送" : "FBA", txt: d.map((x) => x.toFixed(1)).join("×") + "cm" + (kg ? "・" + Math.round(kg * 1000) + "g" : "") };
   }
   function profitOf(r, price) { return price ? price - feeOf(r, price) : null; }
   function targetOf(r, price) { const pr = profitOf(r, price); return pr == null ? null : pr - Math.max(Math.ceil((price * TSET.rate) / 100), TSET.min); }
