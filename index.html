@@ -2492,6 +2492,8 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
     }
   }
   async function imgGet(id, c) {
+    // 「SE_ASIN」は、Amazonに背表紙がないセットに入れた背表紙の写真（data/krimg/SE_ASIN.bin）。Kronosの写真と同じ鍵で戻し、セットの画像と同じ所に残す（2026-12-26）
+    if (/^SE_/.test(id)) return krImgGet(id, c);
     const u = imgUrl(id);
     const hit = await c.match(u);
     if (hit) return hit.blob();
@@ -2513,20 +2515,23 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
     if (!ids.length) { box.innerHTML = '<span class="noimg">Amazonに画像がありません</span>'; return; }
     box.innerHTML = "";
     const c = await caches.open(IMGC);
-    for (const id of ids) {
+    // 並びの場所だけ先に作り、読めたものから出す（店で電波が弱くても、1枚を待つ間ほかの画像が止まらないように。2026-12-26）
+    await Promise.all(ids.map(async (id) => {
+      const im = document.createElement("img");
+      im.alt = ""; im.style.display = "none";
+      box.appendChild(im);
       let b = null;
       try { b = await imgGet(id, c); } catch (e) {}
       if ($("simg") !== box) return;
-      if (!b) continue;
-      const im = document.createElement("img");
-      im.src = URL.createObjectURL(b); im.alt = "";
+      if (!b) { im.remove(); return; }
+      im.src = URL.createObjectURL(b); im.style.display = "";
       im.addEventListener("click", () => {
         sheet.innerHTML = '<div class="st">' + esc(s.t || "") + '</div><img class="bigimg" src="' + im.src + '" alt=""><div class="row"><button type="button" id="edClose">閉じる</button></div>';
         sheet.hidden = false;
         $("edClose").addEventListener("click", closeEditor);
       });
-      box.appendChild(im);
-    }
+    }));
+    if ($("simg") !== box) return;
     if (!box.children.length) box.innerHTML = '<span class="noimg">' + (navigator.onLine ? "画像を読み込めませんでした" : "画像はまだスマホに入っていません（電波があるときに開くと入ります）") + "</span>";
   }
   // まとめて取る：全部のセットの画像の名前（まだのものだけ）→ 画像（まだのものだけ）
