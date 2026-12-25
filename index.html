@@ -2568,23 +2568,27 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
   }
   function feeOf(r, price, fba) { return feeParts(r, price, fba).total; }
   // サイズで発送方法を決める（00仕入れリストの仕入予定と同じ決め方）
-  //   ネコポス（厚さ3.1cmまで・長い辺34cm・3辺60cm・1kgまで）・クリポ（厚さは下の上限・長い辺34cm・3辺60cm・2kgまで）→ 自己発送／それより大きい（宅急便）→ FBA（2026/12/25 クリポを自己発送に変えた）
+  //   ネコポス（厚さ3.1cmまで・長い辺34cm・3辺60cm・1kgまで）・クリポ（厚さは下の上限・長い辺34cm・3辺60cm・1.9kgまで）→ 自己発送／それより大きい（宅急便）→ FBA（2026/12/25 クリポを自己発送に変えた）
   //   クリポの厚さの上限は、DVD・ブルーレイ・ゲームは3.5cm、本は3.9cm
   function shipBySize(p) {
-    const h = p.packageHeight, w = p.packageWidth, l = p.packageLength, g = p.packageWeight;
+    const h = p.packageHeight, w = p.packageWidth, l = p.packageLength, g = p.packageWeight > 0 ? p.packageWeight : p.itemWeight;
     if (!(h > 0 && w > 0 && l > 0)) return null;
-    const d = [h / 10, w / 10, l / 10].sort((a, b) => b - a), longS = d[0], midS = d[1], th = d[2], san = d[0] + d[1] + d[2], kg = g > 0 ? g / 1000 : 0;
+    const d = [h / 10, w / 10, l / 10].sort((a, b) => b - a), longS = d[0], midS = d[1], th = d[2], san = d[0] + d[1] + d[2];
+    let kg = g > 0 ? g / 1000 : 0;
     const t = String(p.title || "").toLowerCase(), media = /dvd|blu-ray|ブルーレイ|ゲーム|game/.test(t) || /DVD|Blu-ray|Video Game/i.test(p.binding || "");
     const clipo = media ? 35 : 39, thMm = Math.round(th * 10);
+    // Keepaに重さがない本は、大きさから重めに見積もり（1立方cm＝1.2g）、2kgを超えそうならクリポにしない（仕入予定シートと同じ。2026/12/25）
+    const mitsu = (longS * midS * th * 1.2) / 1000, est = !kg && (!media || /^\d/.test(p.asin || "")) && mitsu > 2;   // 題名に「ゲーム」が入る本もあるので、数字で始まるASINは本とみなす
+    if (est) kg = mitsu;
     let size;
     if (thMm <= 31 && longS <= 34 && san <= 60 && kg <= 1) size = "ネコポス";
-    else if (thMm <= clipo && longS <= 34 && san <= 60 && kg <= 2) size = "クリポ";
+    else if (thMm <= clipo && longS <= 34 && san <= 60 && kg <= 1.9) size = "クリポ";
     else if (longS <= 25 && midS <= 20 && th <= 5) size = "宅急便コンパクト";
     else if (san <= 60 && kg <= 2) size = "60サイズ";
     else if (san <= 80 && kg <= 5) size = "80サイズ";
     else if (san <= 100 && kg <= 10) size = "100サイズ";
     else size = "100サイズ超";
-    return { size, ship: size === "ネコポス" || size === "クリポ" ? "自己発送" : "FBA", txt: d.map((x) => x.toFixed(1)).join("×") + "cm" + (kg ? "・" + Math.round(kg * 1000) + "g" : "") };
+    return { size, ship: size === "ネコポス" || size === "クリポ" ? "自己発送" : "FBA", txt: d.map((x) => x.toFixed(1)).join("×") + "cm" + (est ? "・重さ不明" : kg ? "・" + Math.round(kg * 1000) + "g" : "") };
   }
   function profitOf(r, price) { return price ? price - feeOf(r, price) : null; }
   function targetOf(r, price) { const pr = profitOf(r, price); return pr == null ? null : pr - Math.max(Math.ceil((price * TSET.rate) / 100), TSET.min); }
