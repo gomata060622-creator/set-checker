@@ -362,7 +362,7 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
   <div id="cam" class="cam" hidden><video id="camV" playsinline muted></video><div class="camside"><div id="camMsg" class="note">カメラを開いています…</div><button type="button" id="camClose">カメラを閉じる</button></div></div>
   <div class="meta">
     <span id="dataInfo">データを読み込んでいます…</span>
-    <span class="btns"><button id="dataBtn" class="btn filebtn" type="button">データを読み込む</button><input id="file" type="file" hidden><button id="discBtn" class="purchbtn" type="button" aria-label="今日の割引（押すたびに なし→10%→15%→20%）">割引なし</button><button id="purchBtn" class="purchbtn" type="button">仕入れ一覧</button><button id="tanBtn" class="purchbtn" type="button">単品</button><button id="arrBtn" class="purchbtn" type="button">到着</button><button id="shelfBtn" class="purchbtn" type="button" hidden>棚</button><button id="pickBtn" class="purchbtn" type="button" hidden>注文</button><button id="homeBtn" class="purchbtn" type="button">トップ</button><button id="newsBtn" class="purchbtn" type="button">ニュース</button><button id="tourBtn" class="purchbtn" type="button">店回り</button><button id="sBulkBtn" class="purchbtn" type="button" hidden>まとめて入れる</button><button id="sAddCol" class="purchbtn" type="button" hidden>＋列を足す</button><button id="sDelCol" class="purchbtn" type="button" hidden>足した列を取り消す</button><span id="appv" style="font-size:10px;color:var(--muted);margin-left:4px">版 129</span></span>
+    <span class="btns"><button id="dataBtn" class="btn filebtn" type="button">データを読み込む</button><input id="file" type="file" hidden><button id="discBtn" class="purchbtn" type="button" aria-label="今日の割引（押すたびに なし→10%→15%→20%）">割引なし</button><button id="purchBtn" class="purchbtn" type="button">仕入れ一覧</button><button id="tanBtn" class="purchbtn" type="button">単品</button><button id="arrBtn" class="purchbtn" type="button">到着</button><button id="shelfBtn" class="purchbtn" type="button" hidden>棚</button><button id="pickBtn" class="purchbtn" type="button" hidden>注文</button><button id="homeBtn" class="purchbtn" type="button">トップ</button><button id="newsBtn" class="purchbtn" type="button">ニュース</button><button id="tourBtn" class="purchbtn" type="button">店回り</button><button id="sBulkBtn" class="purchbtn" type="button" hidden>まとめて入れる</button><button id="sAddCol" class="purchbtn" type="button" hidden>＋列を足す</button><button id="sDelCol" class="purchbtn" type="button" hidden>足した列を取り消す</button><span id="appv" style="font-size:10px;color:var(--muted);margin-left:4px">版 130</span></span>
   </div>
 </div>
 
@@ -1940,7 +1940,8 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
     const key = String(codes[codes.length - 1]).padEnd(10, "0") + "|" + au + "|" + sortT(title);
     return { corner, sub, key, label: corner + (sub ? " > " + sub : ""), src: "ブックオフ", au };
   }
-  function shelfOf(t, st) {
+  //   3) セットデータにない作品（Kronosのニュース）は、水曜に調べたブックオフの分類（kronos の s。小説もあれば s2）を使う。2026-12-30 けこさん
+  function shelfOf(t, st, it) {
     const bc = bocOf(st), ttl = String(t || (st && st.t) || ""), cat = catOf(st);
     const known = (x) => { x.src = "カテゴリ"; return x; };   // 推測ではない
     if (cat === "ワイド") return known(shelfByCat("ワイド", ttl, st, "", bc));   // ブックオフの分類に「ワイド」はないが、店では別の棚（けこさんのカテゴリが正）
@@ -1954,6 +1955,11 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
     if (cat) return shelfByCat(cat, ttl, st);
     const k = st ? khOf(st) : null;
     const pl = k && k.place ? String(k.place) : "";
+    if (!pl && it && it.s) {
+      const r = shelfFromBoc(it.s, String(t || ""));
+      if (it.s2) r.label += "（小説は " + shelfFromBoc(it.s2, String(t || "")).label + "）";
+      return r;
+    }
     let corner = "", sub = "", src = "";
     if (pl) {
       const cm = pl.match(/^(.+?)コーナー/);
@@ -2331,12 +2337,12 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
     const shown = rows.filter((r) => r.src === "Kronos").concat(rows.filter((r) => r.src === "小部屋").slice(0, 40)).sort((x, y) => y.d.localeCompare(x.d));
     rows.length = 0; shown.forEach((r) => rows.push(r));
     const byShelf = localStorage.getItem("sc_news_shelf") === "1";
-    rows.forEach((r) => { r.sh = shelfOf(r.w, r.si != null ? DATA.sets[r.si] : (DATA && !DATA.sample ? DATA.sets.find((st) => krOf(st).includes(r.it)) : null)); });
+    rows.forEach((r) => { r.sh = shelfOf(r.w, r.si != null ? DATA.sets[r.si] : (DATA && !DATA.sample ? DATA.sets.find((st) => krOf(st).includes(r.it)) : null), r.it); });
     if (byShelf) rows.sort((x, y) => x.sh.key.localeCompare(y.sh.key, "ja"));
     const setOf = (r) => r.si != null ? DATA.sets[r.si] : DATA && !DATA.sample ? DATA.sets.find((st) => krOf(st).includes(r.it)) : null;
     const has = (r) => !!setOf(r);
     const limHtml = (r) => { const st = setOf(r), L = st && avgLimit(st); return L ? '<div class="avgl num">' + (L.v > 0 ? "1巻平均 <b>" + yen(L.v) + "円</b>までで揃えれば利益1,000円（" + L.n + "巻）" : '<span class="minus">利益1,000円は出ない（1巻平均 ' + yen(L.v) + "円）</span>") + "</div>" : ""; };
-    let h = '<div class="callout"><div><b>ニュース</b>（Kronosとセットの小部屋の最近の情報）</div><div class="note">押すと、そのセットを開きます。「登録済み」はセットデータにあるもの。1巻平均は、販売価格から手数料と利益1,000円を引いて巻数で割った金額です。棚は「棚の順」と同じ決め方です。登録のないものは、セット名から推測します。</div><div class="row"><button type="button" class="purchbtn' + (byShelf ? "" : " dcon") + '" data-ns="0">新しい順</button> <button type="button" class="purchbtn' + (byShelf ? " dcon" : "") + '" data-ns="1">棚の順</button></div></div>';
+    let h = '<div class="callout"><div><b>ニュース</b>（Kronosとセットの小部屋の最近の情報）</div><div class="note">押すと、そのセットを開きます。「登録済み」はセットデータにあるもの。1巻平均は、販売価格から手数料と利益1,000円を引いて巻数で割った金額です。棚は「棚の順」と同じ決め方です。登録のないものも、ブックオフの分類で出します（見つからないものだけ「推測」）。</div><div class="row"><button type="button" class="purchbtn' + (byShelf ? "" : " dcon") + '" data-ns="0">新しい順</button> <button type="button" class="purchbtn' + (byShelf ? " dcon" : "") + '" data-ns="1">棚の順</button></div></div>';
     if (!rows.length) h += '<div class="empty"><b>まだ情報がありません</b></div>';
     else {
       h += '<section class="day">';
