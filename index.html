@@ -156,7 +156,7 @@ td.own.bought { background: var(--bought); color: var(--bought-fg); font-weight:
 td.own .mark { font-size: 9px; font-weight: 400; color: var(--miss-fg); margin-left: 2px; vertical-align: top; }
 .purchbtn { font-size: 12px; padding: 4px 10px; }
 .purchbtn b { color: var(--miss-fg); }
-.purchbtn.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+.purchbtn.on, .actions button.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
 .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--panel); border-top: 2px solid var(--accent); box-shadow: 0 -6px 24px rgba(0,0,0,.18);
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
   padding-top: 10px; padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 8px; }
@@ -362,7 +362,7 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
   <div id="cam" class="cam" hidden><video id="camV" playsinline muted></video><div class="camside"><div id="camMsg" class="note">カメラを開いています…</div><button type="button" id="camClose">カメラを閉じる</button></div></div>
   <div class="meta">
     <span id="dataInfo">データを読み込んでいます…</span>
-    <span class="btns"><button id="dataBtn" class="btn filebtn" type="button">データを読み込む</button><input id="file" type="file" hidden><button id="discBtn" class="purchbtn" type="button" aria-label="今日の割引（押すたびに なし→10%→15%→20%）">割引なし</button><button id="purchBtn" class="purchbtn" type="button">仕入れ一覧</button><button id="tanBtn" class="purchbtn" type="button">単品</button><button id="arrBtn" class="purchbtn" type="button">到着</button><button id="shelfBtn" class="purchbtn" type="button" hidden>棚</button><button id="pickBtn" class="purchbtn" type="button" hidden>注文</button><button id="homeBtn" class="purchbtn" type="button">トップ</button><button id="newsBtn" class="purchbtn" type="button">ニュース</button><button id="tourBtn" class="purchbtn" type="button">店回り</button><button id="sBulkBtn" class="purchbtn" type="button" hidden>まとめて入れる</button><button id="sAddCol" class="purchbtn" type="button" hidden>＋列を足す</button><button id="sDelCol" class="purchbtn" type="button" hidden>足した列を取り消す</button><span id="appv" style="font-size:10px;color:var(--muted);margin-left:4px">版 92</span></span>
+    <span class="btns"><button id="dataBtn" class="btn filebtn" type="button">データを読み込む</button><input id="file" type="file" hidden><button id="discBtn" class="purchbtn" type="button" aria-label="今日の割引（押すたびに なし→10%→15%→20%）">割引なし</button><button id="purchBtn" class="purchbtn" type="button">仕入れ一覧</button><button id="tanBtn" class="purchbtn" type="button">単品</button><button id="arrBtn" class="purchbtn" type="button">到着</button><button id="shelfBtn" class="purchbtn" type="button" hidden>棚</button><button id="pickBtn" class="purchbtn" type="button" hidden>注文</button><button id="homeBtn" class="purchbtn" type="button">トップ</button><button id="newsBtn" class="purchbtn" type="button">ニュース</button><button id="tourBtn" class="purchbtn" type="button">店回り</button><button id="sBulkBtn" class="purchbtn" type="button" hidden>まとめて入れる</button><button id="sAddCol" class="purchbtn" type="button" hidden>＋列を足す</button><button id="sDelCol" class="purchbtn" type="button" hidden>足した列を取り消す</button><span id="appv" style="font-size:10px;color:var(--muted);margin-left:4px">版 129</span></span>
   </div>
 </div>
 
@@ -1865,6 +1865,62 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
     return null;
   }
   const pubKey = (pb) => String(pb || "").split("/")[0].replace(/^株式会社|株式会社$/g, "").trim();
+  // 並べるときだけ、題名の頭の【コミック】〔愛蔵版〕などを外す（表示はそのまま）
+  const sortT = (t) => String(t || "").replace(/^(\s*[【\[（(〔［][^】\]）)〕］]*[】\]）)〕］]\s*)+/, "").replace(/^[「『\s]+/, "") || String(t || "");
+  const comicKey = (cc, byTitle, pub, au, title) => {
+    const pr = /小学館/.test(pub) ? 0 : /集英社/.test(pub) ? 1 : /講談社/.test(pub) ? 2 : pub ? 3 : 9;   // 出版社が分からないものは最後
+    return cc.padEnd(10, "0") + "|" + (byTitle ? "" : pr + pub + "|" + (au ? "0" + au : "1")) + "|" + sortT(title);
+  };
+  // ISBNの頭の数字から出版社を当てる（ブックオフの分類の表で、同じ頭の本の8割以上が同じ出版社のときだけ）
+  let isbnPub = null, isbnPubOf = null;
+  function pubByIsbn(st) {
+    if (!BOC || !st || !st.vol) return "";
+    if (isbnPubOf !== BOC) {
+      isbnPubOf = BOC; isbnPub = new Map();
+      Object.keys(BOC).forEach((j) => {
+        const pb = pubKey(BOC[j][3]);
+        if (!/^9784/.test(j) || !pb) return;
+        for (let n = 5; n < 10; n++) { const k = j.slice(0, n); let c = isbnPub.get(k); if (!c) isbnPub.set(k, c = { all: 0, p: new Map() }); c.all++; c.p.set(pb, (c.p.get(pb) || 0) + 1); }
+      });
+    }
+    for (let i = 0; i < Math.min(st.vol.length, 3); i++) {
+      const j = String((st.vol[i] && st.vol[i][1]) || "");
+      if (!/^9784/.test(j)) continue;
+      for (let n = 9; n > 4; n--) {
+        const c = isbnPub.get(j.slice(0, n));
+        if (!c) continue;
+        let bp = "", bn = 0;
+        c.p.forEach((v, k) => { if (v > bn) { bn = v; bp = k; } });
+        if (bn >= 2 && bn / c.all >= 0.8) return bp;
+      }
+    }
+    return "";
+  }
+  // セットデータのカテゴリ（14行目）→ ブックオフの売り場。[売り場, 分類の番号, 棚の札]。番号の終わりの99は、その売り場の最後に並べるため
+  const BUNKO_S = "小説・エッセイ・ノンフィクション（文庫）";
+  const CATSH = {
+    "少年": ["少年コミック", "1101"], "少女": ["少女コミック", "1102"], "青年": ["青年コミック", "110301"], "BL": ["ＢＬ・ＴＬ・女性向けコミック", "110302"],
+    "C文庫": ["文庫コミック", "110304"], "ワイド": ["ワイド・完全版", "110305"], "コンビニ": ["コンビニコミック", "110306"],
+    "ラノベ": [BUNKO_S, "12251099", "ライトノベル"], "文庫": [BUNKO_S, "122599", "棚の札は不明"], "新書": ["教養・雑学（新書）", "122699", "棚の札は不明"],
+    "絵本": ["絵本・児童書", "12050199", "絵本"], "児童書": ["絵本・児童書", "12050399", "児童書"], "単行本": ["単行本（売り場は不明）", "1299"],
+    "DVD": ["DVD・ブルーレイ（ジャンルは不明）", "7199"], "BD": ["DVD・ブルーレイ（ジャンルは不明）", "7199"],
+  };
+  const CONV_RE = /REMIX|リミックス|My First/i;   // コンビニ版
+  // 店の売り場の名前（小部屋の投稿・題名からの推測）→ カテゴリ
+  const CORNER_CAT = { "少年コミック": "少年", "少女コミック": "少女", "青年コミック": "青年", "女性コミック": "BL", "文庫コミック": "C文庫", "ワイド・完全版": "ワイド", "ラノベ文庫": "ラノベ", "ライトノベル": "ラノベ", "文庫本": "文庫", "新書": "新書", "単行本": "単行本", "児童書": "児童書", "児童文庫": "児童書", "絵本": "絵本" };
+  // カテゴリから棚を出す（ブックオフの分類がないとき・分類が明らかに違うとき）。sub0＝分かっている出版社、bc＝ブックオフの分類（作者・出版社だけ借りるとき）
+  function shelfByCat(cat, title, st, sub0, bc) {
+    const c = CATSH[cat], a = auOf(st) || {}, au = a.a || (bc && bc[2]) || "";
+    if (!/^11/.test(c[1])) {
+      const sub = c[2] || "";
+      return { corner: c[0], sub, key: c[1].padEnd(10, "0") + "|" + (au ? "0" + au : "1") + "|" + sortT(title), label: c[0] + (sub ? " > " + sub : ""), src: "", au };
+    }
+    const byTitle = /^(少女|C文庫|ワイド|コンビニ)$/.test(cat);
+    const pub = byTitle ? "" : pubKey(a.p) || (bc && pubKey(bc[3])) || pubByIsbn(st) || sub0 || PUBS.find((x) => title.includes(x)) || "";
+    const sub = byTitle ? "タイトル順" : pub || "出版社は不明";
+    return { corner: c[0], sub, key: comicKey(c[1], byTitle, pub, au, title), label: c[0] + "・" + sub, src: "", au };
+  }
+  const catOf = (st) => { const c = st ? String(st.cat || "").replace(/[?？]/g, "").trim() : ""; return CATSH[c] ? c : ""; };
   // ブックオフの分類から棚を出す。コミックは売り場 → 出版社 → 作者（少女・文庫コミック・ワイドはタイトル順）。本は分類の番号順 → 作者 → 書名
   function shelfFromBoc(b, title) {
     const codes = String(b[0]).split(">"), names = String(b[1]).split(">"), au = b[2] || "", pb = pubKey(b[3]);
@@ -1875,19 +1931,27 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
       const byTitle = /少女|文庫コミック|ワイド|完全版|愛蔵版/.test(corner);
       const sub = byTitle ? "タイトル順" : pb;
       // 少年・青年コミックは出版社 → 作者。出版社は店と同じく小学館から（小学館 → 集英社 → 講談社 → ほかの出版社は名前順）2026-11-14
-      const pr = /小学館/.test(sub) ? 0 : /集英社/.test(sub) ? 1 : /講談社/.test(sub) ? 2 : 3;
-      const key = cc.padEnd(10, "0") + "|" + (byTitle ? "" : pr + sub + "|" + au) + "|" + title;
+      const key = comicKey(cc, byTitle, sub, au, title);
       return { corner, sub, key, label: corner + (sub ? "・" + sub : ""), src: "ブックオフ", au };
     }
     // 本：上から2つ目（文庫の小説・教養など）を売り場、その下を棚の札にする。本以外（DVD・ブルーレイ、ゲームなど）は大分類も付ける
     const corner = codes[0] === "12" ? (names[1] || names[0] || "その他") : names[0] + (names[1] ? "・" + names[1] : "");
     const sub = names.slice(2).join(" > ");
-    const key = String(codes[codes.length - 1]).padEnd(10, "0") + "|" + au + "|" + title;
+    const key = String(codes[codes.length - 1]).padEnd(10, "0") + "|" + au + "|" + sortT(title);
     return { corner, sub, key, label: corner + (sub ? " > " + sub : ""), src: "ブックオフ", au };
   }
   function shelfOf(t, st) {
-    const bc = bocOf(st);
-    if (bc) return shelfFromBoc(bc, String(t || (st && st.t) || ""));
+    const bc = bocOf(st), ttl = String(t || (st && st.t) || ""), cat = catOf(st);
+    const known = (x) => { x.src = "カテゴリ"; return x; };   // 推測ではない
+    if (cat === "ワイド") return known(shelfByCat("ワイド", ttl, st, "", bc));   // ブックオフの分類に「ワイド」はないが、店では別の棚（けこさんのカテゴリが正）
+    if (bc) {
+      const codes = String(bc[0]).split(">"), k0 = codes[0], comic = /^(少年|少女|青年|BL|C文庫|ワイド)$/.test(cat);
+      if (codes.length === 2 && codes[1] === "1103") return known(shelfByCat(CONV_RE.test(ttl) || !comic ? "コンビニ" : cat, ttl, st, "", bc));   // 「大人コミック」で止まっているもの
+      if (/^(DVD|BD)$/.test(cat) ? k0 !== "71" : comic && k0 !== "11") return shelfByCat(cat, ttl, st);   // 映像・コミックなのに、別の種類の分類が付いているもの
+      return shelfFromBoc(bc, ttl);
+    }
+    if (cat && !/^(DVD|BD)$/.test(cat) && CONV_RE.test(ttl) && /コミック|REMIX/i.test(ttl)) return shelfByCat("コンビニ", ttl, st);
+    if (cat) return shelfByCat(cat, ttl, st);
     const k = st ? khOf(st) : null;
     const pl = k && k.place ? String(k.place) : "";
     let corner = "", sub = "", src = "";
@@ -1916,6 +1980,7 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
         else corner = "その他";
       }
     }
+    if (CORNER_CAT[corner]) { const x = shelfByCat(CORNER_CAT[corner], ttl, st, PUBS.includes(sub) ? sub : ""); x.src = src; return x; }
     if (!sub) {
       if (/文庫コミック|ワイド/.test(corner)) sub = kanaHead(title);
       else { const p = PUBS.find((x) => title.includes(x)); if (p) sub = p; }
@@ -2194,12 +2259,13 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
   };
   // ---------- 棚の順：集めているセットを、ブックオフの棚の並び（売り場 → 棚の札 → 出版社・作者）で出す ----------
   //   店の中を端から順に歩いて探せるように（あっちこっち行かなくていいように）
+  let CORNER_NOW = new Set();
   let showShelfList = function () {
     curView = { type: "shelfList" };
     if (!DATA || DATA.sample) return showHome();
     const all = localStorage.getItem("sc_shelf_all") === "1";
-    const only = localStorage.getItem("sc_shelf_only") || "";
-    const rows = [];
+    let only = (localStorage.getItem("sc_shelf_only") || "").replace(/^推測：/, "");
+    let rows = [];
     DATA.sets.forEach((st, si) => {
       const part = ownStats(st).filter((x) => !x.full);
       if (!part.length) return;
@@ -2207,29 +2273,33 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
       if (c.done) return;
       if (!all && !(c.lim != null && c.lim >= 100)) return;   // 1冊100円以上で買える（利益1,000円が残る）セットだけ
       const sh = shelfOf(st.t, st);
-      if (only && (sh.src ? sh.corner : "推測：" + sh.corner) !== only) return;
       rows.push({ si, st, c, sh });
     });
+    if (only) { const r1 = rows.filter((r) => r.sh.corner === only); if (r1.length || CORNER_NOW.has(only)) rows = r1; else { only = ""; localStorage.removeItem("sc_shelf_only"); } }   // 今はない売り場の名前なら全部を出す
+    else CORNER_NOW = new Set(rows.map((r) => r.sh.corner));
     rows.sort((x, y) => x.sh.key.localeCompare(y.sh.key, "ja"));
-    let h = '<div class="callout"><div><b>棚の順</b>（集めているセットを、ブックオフの棚の並びで）</div><div class="note">店の端から順に見ていけます。売り場ごとに分け、コミックは出版社 → 作者（少女・文庫コミック・ワイドはタイトル）、本は棚の札 → 作者の順。「推測」はブックオフで分類が取れなかったセット（最後にまとめて出ます）。</div>' +
+    let h = '<div class="callout"><div><b>棚の順</b>（集めているセットを、ブックオフの棚の並びで）</div><div class="note">店の端から順に見ていけます。売り場ごとに分け、コミックは出版社 → 作者（少女・文庫コミック・ワイドはタイトル）、本は棚の札 → 作者の順。（推測）は、ブックオフの分類がなく、セットデータのカテゴリで売り場を決めたセットです。</div>' +
       '<div class="actions"><button type="button" data-sa="0"' + (all ? "" : ' class="on"') + '>1冊100円以上で買えるセット</button><button type="button" data-sa="1"' + (all ? ' class="on"' : "") + ">集めている全部</button>" +
       (only ? '<button type="button" id="shAll">全部の売り場に戻す</button>' : "") +
       '<span class="note">' + (only ? esc(only) + "だけ・" : "売り場の見出しを押すと、その売り場だけ出ます・") + rows.length + "セット</span></div></div>";
     let lastC = null, lastS = null;
+    const bar = document.querySelector(".bar"), tocTop = (bar ? bar.offsetHeight : 0) + 8;   // 上に貼り付いている欄に見出しが隠れないように
     const heads = [];
     rows.forEach((r) => {
-      const cn = r.sh.src ? r.sh.corner : "推測：" + r.sh.corner;
-      if (cn !== lastC) { lastC = cn; lastS = null; heads.push(cn); h += '<div class="shelfhead" id="sh' + (heads.length - 1) + '" data-only="' + esc(cn) + '" role="button">' + esc(cn) + "</div>"; }
-      if (r.sh.sub && r.sh.sub !== lastS && r.sh.src) { lastS = r.sh.sub; h += '<div class="note" style="padding:6px 4px 2px;font-weight:700">' + esc(r.sh.sub) + "</div>"; }
+      const cn = r.sh.corner;
+      if (cn !== lastC) { lastC = cn; lastS = null; heads.push(cn); h += '<div class="shelfhead" id="sh' + (heads.length - 1) + '" data-only="' + esc(cn) + '" role="button" style="scroll-margin-top:' + tocTop + 'px">' + esc(cn) + "</div>"; }
+      if (r.sh.sub && r.sh.sub !== lastS) { lastS = r.sh.sub; h += '<div class="note" style="padding:6px 4px 2px;font-weight:700">' + esc(r.sh.sub) + "</div>"; }
       const miss = r.c.miss.length;
       h += '<button type="button" class="item" data-si="' + r.si + '"><div class="t">' + esc(r.st.t || "（セット名なし）") + "</div>" +
-        '<div class="sub num">' + (r.sh.au ? "<span>" + esc(r.sh.au) + "</span>" : "") + "<span>足りない " + miss + "冊" + (miss <= 6 ? "（" + r.c.miss.join("・") + "）" : "") + "</span>" +
+        '<div class="sub num">' + (r.sh.src ? "" : "<span>（推測）</span>") + (r.sh.au ? "<span>" + esc(r.sh.au) + "</span>" : "") + "<span>足りない " + miss + "冊" + (miss <= 6 ? "（" + r.c.miss.join("・") + "）" : "") + "</span>" +
         (r.c.lim != null ? '<span class="' + (r.c.lim < 0 ? "minus" : "") + '">1冊 ' + yen(r.c.lim) + "円まで</span>" : "") + "</div></button>";
     });
-    if (!rows.length) h += '<div class="empty"><b>集めているセットがありません</b></div>';
+    if (!rows.length) h += '<div class="empty"><b>' + (only ? "この売り場には、" + (all ? "集めているセット" : "1冊100円以上で買えるセット") + "がありません" : "集めているセットがありません") + "</b></div>";
     // 売り場へ飛ぶ目次（上に出す）
-    const toc = heads.length > 1 ? '<div class="chips">' + heads.map((x, i) => '<a class="chip" href="#sh' + i + '">' + esc(x) + "</a>").join("") + "</div>" : "";
+    const toc = heads.length > 1 ? '<div class="chips">' + heads.map((x, i) => '<button type="button" class="chip" data-toc="' + i + '">' + esc(x) + "</button>").join("") + "</div>" : "";
     main.innerHTML = h.replace("</div></div>", "</div>" + toc + "</div>");
+    // 番地（#sh…）で飛ぶと「戻る」と取り違えて前の画面に戻るので、画面を動かすだけにする（2026-12-30）
+    main.querySelectorAll("[data-toc]").forEach((b) => b.addEventListener("click", () => { const e = $("sh" + b.dataset.toc); if (e) e.scrollIntoView({ block: "start" }); }));
     main.querySelectorAll("[data-sa]").forEach((b) => b.addEventListener("click", () => { localStorage.setItem("sc_shelf_all", b.dataset.sa); showShelfList(); }));
     main.querySelectorAll(".shelfhead[data-only]").forEach((b) => b.addEventListener("click", () => { localStorage.setItem("sc_shelf_only", b.dataset.only); showShelfList(); window.scrollTo(0, 0); }));
     const sa = $("shAll"); if (sa) sa.addEventListener("click", () => { localStorage.removeItem("sc_shelf_only"); showShelfList(); window.scrollTo(0, 0); });
@@ -2266,7 +2336,7 @@ h2.sec { font-size: 15px; margin: 6px 0 0; }
     const setOf = (r) => r.si != null ? DATA.sets[r.si] : DATA && !DATA.sample ? DATA.sets.find((st) => krOf(st).includes(r.it)) : null;
     const has = (r) => !!setOf(r);
     const limHtml = (r) => { const st = setOf(r), L = st && avgLimit(st); return L ? '<div class="avgl num">' + (L.v > 0 ? "1巻平均 <b>" + yen(L.v) + "円</b>までで揃えれば利益1,000円（" + L.n + "巻）" : '<span class="minus">利益1,000円は出ない（1巻平均 ' + yen(L.v) + "円）</span>") + "</div>" : ""; };
-    let h = '<div class="callout"><div><b>ニュース</b>（Kronosとセットの小部屋の最近の情報）</div><div class="note">押すと、そのセットを開きます。「登録済み」はセットデータにあるもの。1巻平均は、販売価格から手数料と利益1,000円を引いて巻数で割った金額です。棚はソルーさんの売り場、なければセット名から推測（店によって違うことがあります）。</div><div class="row"><button type="button" class="purchbtn' + (byShelf ? "" : " dcon") + '" data-ns="0">新しい順</button> <button type="button" class="purchbtn' + (byShelf ? " dcon" : "") + '" data-ns="1">棚の順</button></div></div>';
+    let h = '<div class="callout"><div><b>ニュース</b>（Kronosとセットの小部屋の最近の情報）</div><div class="note">押すと、そのセットを開きます。「登録済み」はセットデータにあるもの。1巻平均は、販売価格から手数料と利益1,000円を引いて巻数で割った金額です。棚は「棚の順」と同じ決め方です。登録のないものは、セット名から推測します。</div><div class="row"><button type="button" class="purchbtn' + (byShelf ? "" : " dcon") + '" data-ns="0">新しい順</button> <button type="button" class="purchbtn' + (byShelf ? " dcon" : "") + '" data-ns="1">棚の順</button></div></div>';
     if (!rows.length) h += '<div class="empty"><b>まだ情報がありません</b></div>';
     else {
       h += '<section class="day">';
