@@ -281,11 +281,12 @@
     }
     const idx = new Map(order.map((s, i) => [s.id, i + 1]));
     const near = all().filter((s) => cands.length && cands.some((c) => km(c, s) < 15));
-    const show = S.mode === "pick" ? all().filter((s) => km(S.center || S.home, s) < 40) : near.length ? near : cands;
+    let show = S.mode === "pick" ? all().filter((s) => km(S.center || S.home, s) < 40) : near.length ? near : cands;
     const cset = new Set(cands.map((s) => s.id));
+    show = show.filter((s) => !S.off.includes(s.id)); // 「今日は外す」にした店は地図にも出さない（押し間違いで戻らないように）
     show.forEach((s) => {
-      const n = idx.get(s.id), inC = cset.has(s.id), off = S.off.includes(s.id);
-      const cls = "tr-pin " + (n ? "tr-on" : inC ? "tr-cand" : off ? "tr-off" : "tr-other") + (s.chain === "furuichi" ? " tr-fr" : s.chain === "my" ? " tr-my" : "");
+      const n = idx.get(s.id), inC = cset.has(s.id);
+      const cls = "tr-pin " + (n ? "tr-on" : inC ? "tr-cand" : "tr-other") + (s.chain === "furuichi" ? " tr-fr" : s.chain === "my" ? " tr-my" : "");
       const m = L.marker([s.lat, s.lng], { icon: L.divIcon({ className: cls, html: n ? String(n) : "", iconSize: n ? [24, 24] : [14, 14] }) }).addTo(layer);
       m.bindTooltip((starred(s) ? "★" : "") + esc(s.name) + (s.note ? "<br>" + esc(s.note) : "") + (salesOf(s).some((x) => saleOn(x, S.date)) ? "<br>この日セール" : ""));
       m.on("click", () => onTap(s));
@@ -390,7 +391,7 @@
     }
     const full = S.maxn > 0 && res.order.length >= S.maxn;
     if (res.left.length) h += '<details class="tr-box"' + (full ? "" : " open") + "><summary><b>" + (full ? "今日は入らない店（1日" + S.maxn + "店まで・" : "時間内に回れない店（") + res.left.length + "店）</b></summary>" + res.left.map((s) => '<div class="note">' + esc(s.name) + "（" + ((hoursOf(s, day) || {}).t || "営業時間不明") + "）" + (s.note ? " " + esc(s.note) : "") + saleBadge(s) + ' <button type="button" class="purchbtn" data-never="' + esc(s.id) + '">もう行かない</button> ' + starBtn(s) + "</div>").join("") + "</details>";
-    if (S.off.length) h += '<div class="note">今日は外した店 ' + S.off.length + '店 <button type="button" class="purchbtn" id="trOffClear">外した店を戻す</button></div>';
+    if (S.off.length) { const byId = new Map(every().map((x) => [x.id, x])); h += '<details class="tr-box"><summary>今日は外した店（' + S.off.length + '店）</summary><div class="note"><button type="button" class="purchbtn" id="trOffClear">全部戻す</button></div>' + S.off.map((id) => '<div class="note">' + esc((byId.get(id) || {}).name || id) + ' <button type="button" class="purchbtn" data-unoff="' + esc(id) + '">戻す</button></div>').join("") + "</details>"; }
     if (S.never.length) { const byId = new Map(every().map((x) => [x.id, x])); h += '<details class="tr-box"><summary>もう行かない店（' + S.never.length + '店）</summary><div class="note"><button type="button" class="purchbtn" id="trNeverClear">全部戻す</button></div>' + S.never.map((id) => '<div class="note">' + esc((byId.get(id) || {}).name || id) + ' <button type="button" class="purchbtn" data-unnever="' + esc(id) + '">戻す</button></div>').join("") + "</details>"; }
     // 自分で足す店
     h += '<details class="tr-box"><summary>店を自分で足す（' + (S.my || []).length + "店）</summary>" +
@@ -409,10 +410,10 @@
       if (inRoute || (wasHand && cands.some((c) => c.id === s.id))) { // 番号の付いた店（または選んだのに入らなかった店）を押したら外す
         drop("hand");
         if (S.mode === "pick") drop("picked"); else S.off.push(s.id);
-        save(); render(); toast("「" + s.name + "」を外しました"); return;
+        save(); render(); toast("「" + s.name + "」を外しました" + (S.mode === "pick" ? "" : "。戻すのは下の「今日は外した店」から")); return;
       }
-      if (S.mode !== "pick" && !S.off.includes(s.id) && !cands.some((c) => c.id === s.id)) { toast("範囲の外の店です。「地図で選ぶ」にすると自由に選べます"); return; }
-      drop("off"); drop("hand"); S.hand.push(s.id);
+      if (S.mode !== "pick" && !cands.some((c) => c.id === s.id)) { toast("範囲の外の店です。「地図で選ぶ」にすると自由に選べます"); return; }
+      drop("hand"); S.hand.push(s.id);
       if (S.mode === "pick" && !S.picked.includes(s.id)) S.picked.push(s.id);
       save(); render();
       toast(lastOrder.includes(s.id) ? "「" + s.name + "」を入れました（" + (lastOrder.indexOf(s.id) + 1) + "番目）" : notOpen(s) ? "「" + s.name + "」はまだ開店していません" : S.maxn > 0 && lastOrder.length >= S.maxn ? "もう" + S.maxn + "店選んであるので入りません。どれかを押して外してください" : "「" + s.name + "」は時間内に回れません");
@@ -442,6 +443,7 @@
     main.querySelectorAll("[data-never]").forEach((b) => b.addEventListener("click", () => {
       if (!b._sure) { b._sure = true; const t = b.textContent; b.textContent = "ずっと出さない？もう一度押す"; b.style.background = "#fde2e2"; setTimeout(() => { b._sure = false; b.textContent = t; b.style.background = ""; }, 4000); return; } // 1回の押し間違いで店が消えないように
       if (!S.never.includes(b.dataset.never)) S.never.push(b.dataset.never); S.picked = S.picked.filter((x) => x !== b.dataset.never); S.hand = S.hand.filter((x) => x !== b.dataset.never); re(); toast("もう行かない店に入れました。下の「もう行かない店」から戻せます"); }));
+    main.querySelectorAll("[data-unoff]").forEach((b) => b.addEventListener("click", () => { S.off = S.off.filter((x) => x !== b.dataset.unoff); re(); }));
     main.querySelectorAll("[data-unnever]").forEach((b) => b.addEventListener("click", () => { S.never = S.never.filter((x) => x !== b.dataset.unnever); re(); }));
     main.querySelectorAll("[data-mydel]").forEach((b) => b.addEventListener("click", () => { S.my = S.my.filter((m) => m.id !== b.dataset.mydel); re(); }));
     on("trPref", "change", (e) => { S.pref = e.target.value; S.cities = []; S.area = ""; S.g = 0; re(); });
