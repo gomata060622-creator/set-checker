@@ -3,7 +3,17 @@
 (function () {
   "use strict";
   const LS = "sc_tour";
-  const HOME0 = { name: "家（天神橋筋六丁目）", lat: 34.7107, lng: 135.5115 };
+  // 家の場所。「家の場所を決める」で押した所をこの端末の中だけ（sc_home）に残す。決めるまでは天神橋筋六丁目の駅
+  const EKI = { name: "家（まだ天六の駅）", lat: 34.7107, lng: 135.5115 };
+  let HOME0 = EKI;
+  try { const m = JSON.parse(localStorage.getItem("sc_home") || "null"); if (m && m.lat && m.lng) HOME0 = { name: "家", lat: m.lat, lng: m.lng }; } catch (e) {}
+  const setMyHome = (lat, lng) => {
+    HOME0 = { name: "家", lat, lng };
+    let ok = true; try { localStorage.setItem("sc_home", JSON.stringify({ lat, lng })); } catch (e) { ok = false; }
+    S.home = HOME0; pickMine = false; save(); render();
+    toast(ok ? "ここを家にしました。次からもずっとここです" : "家の場所をこの端末に残せませんでした");
+  };
+  let pickMine = false;
   const AREAS = {
     "北摂": ["豊中市", "吹田市", "茨木市", "高槻市", "箕面市", "池田市", "摂津市", "豊能郡", "三島郡"],
     "北河内": ["枚方市", "寝屋川市", "守口市", "門真市", "大東市", "四條畷市", "交野市"],
@@ -17,6 +27,7 @@
   try { Object.assign(S, JSON.parse(localStorage.getItem(LS) || "{}")); } catch (e) {}
   if (!S.stay60) { S.stay = 60; S.stay60 = true; } // 1店60分を標準にした（2026-11-13）
   if (!(S.maxn >= 0) || !S.max7) { S.maxn = 7; S.max7 = true; } // 1日に回るのは最大7店を標準にした（2027-01-02）。0は上限なし
+  if (/^家/.test((S.home || {}).name || "")) S.home = HOME0;
   S.pickHome = false; S.pickCenter = false; // 「地図で選ぶ」の待ち状態は、開き直したら持ち越さない
   ["never", "star", "unstar", "picked", "off", "my", "cities", "hand"].forEach((k) => { if (!Array.isArray(S[k])) S[k] = []; });
   // 星：大阪・京都・奈良・兵庫の店は最初から星つき（外したものは unstar に入る）
@@ -250,7 +261,7 @@
       const s = document.createElement("script"); s.src = "leaflet.js"; s.onload = res; s.onerror = rej; document.head.appendChild(s);
     });
   }
-  let viewKey = null;
+  let viewKey = null, zoomHome = false;
   async function drawMap(el, cands, order, onTap) {
     try { await ensureLeaflet(); } catch (e) { el.innerHTML = '<div class="note">地図を読み込めませんでした（電波がないと地図は出ません）</div>'; return; }
     // 店を押すたびに地図が縮まないよう、範囲を変えていない間は今の位置と大きさのまま描き直す
@@ -282,13 +293,14 @@
     });
     if (order.length) L.polyline([[S.home.lat, S.home.lng]].concat(order.map((s) => [s.lat, s.lng])).concat(S.back ? [[HOME0.lat, HOME0.lng]] : []), { color: "#c0392b", weight: 3, opacity: 0.7 }).addTo(layer);
     if (S.mode === "radius") L.circle([(S.center || S.home).lat, (S.center || S.home).lng], { radius: S.radius * 1000, color: "#1a5fb4", weight: 1, fillOpacity: 0.05 }).addTo(layer);
-    map.on("click", (e) => { if (S.mode === "radius" && S.pickCenter) { S.center = { lat: e.latlng.lat, lng: e.latlng.lng, name: "地図で選んだ所" }; S.pickCenter = false; save(); render(); } else if (S.pickHome) { S.home = { lat: e.latlng.lat, lng: e.latlng.lng, name: "地図で選んだ出発地" }; S.pickHome = false; save(); render(); toast("出発地を地図で選んだ場所にしました"); }
+    map.on("click", (e) => { if (pickMine) setMyHome(e.latlng.lat, e.latlng.lng); else if (S.mode === "radius" && S.pickCenter) { S.center = { lat: e.latlng.lat, lng: e.latlng.lng, name: "地図で選んだ所" }; S.pickCenter = false; save(); render(); } else if (S.pickHome) { S.home = { lat: e.latlng.lat, lng: e.latlng.lng, name: "地図で選んだ出発地" }; S.pickHome = false; save(); render(); toast("出発地を地図で選んだ場所にしました"); }
       else { // ピンは小さいので、少し外れて押しても一番近い店（指1本分まで）を選んだことにする
         let b = null, bd = 24;
         show.forEach((x) => { const d = map.latLngToContainerPoint([x.lat, x.lng]).distanceTo(e.containerPoint); if (d < bd) { bd = d; b = x; } });
         if (b) onTap(b);
       } });
-    if (keep) map.setView(keep.c, keep.z, { animate: false });
+    if (zoomHome) { zoomHome = false; map.setView([HOME0.lat, HOME0.lng], 16, { animate: false }); }
+    else if (keep) map.setView(keep.c, keep.z, { animate: false });
     else if (pts.length > 1) map.fitBounds(pts, { padding: [20, 20] }); else map.setView(pts[0], 12);
   }
 
@@ -316,7 +328,7 @@
     const cities = [...new Set(all().filter((s) => s.pref === S.pref).map((s) => cityKey(s)))].sort((a, b) => a.localeCompare(b, "ja"));
     let h = '<section class="tr">';
     h += '<div class="callout"><div><b>店回り</b>（回る店を選ぶと、閉店に間に合う効率のいい順を出します）</div>' +
-      '<div class="note">出発：' + esc(S.home.name) + '　<button type="button" class="purchbtn" id="trHomeHere">現在地にする</button> <button type="button" class="purchbtn" id="trHomeMap">地図で出発地を選ぶ</button> <button type="button" class="purchbtn" id="trHomeReset">家に戻す</button>' +
+      '<div class="note">出発：' + esc(S.home.name) + '　<button type="button" class="purchbtn" id="trHomeHere">現在地にする</button> <button type="button" class="purchbtn" id="trHomeMap">地図で出発地を選ぶ</button> <button type="button" class="purchbtn" id="trHomeReset">家に戻す</button> <button type="button" class="purchbtn" id="trMyHome">家の場所を決める</button>' +
       '<div class="tr-row"><input type="text" id="trHomeAddr" placeholder="店の名前と地域・住所（例：エナジーモータースタイル 伊丹）" style="flex:1;min-width:12em"> <button type="button" class="purchbtn" id="trHomeSet">探す</button></div><div id="trHomeHits"></div></div></div>';
     // セール・イベントの一覧（星の店だけ）
     const up = upcoming(14);
@@ -357,9 +369,10 @@
       ' 分ける <select id="trGrp">' + [1, 2, 3, 4].map((n) => '<option' + (n === S.groups ? " selected" : "") + ">" + n + "</option>").join("") + "</select>つ</div>";
     if (groups.length > 1) h += '<div class="tr-tabs">' + groups.map((g, i) => '<button type="button" class="purchbtn' + (i === gi ? " dcon" : "") + '" data-g="' + i + '">' + esc(g.name) + "（" + g.l.length + "店）</button>").join("") + "</div>";
     // 地図
-    if (S.pickHome) h += '<div class="note" id="trPickMsg" style="background:#fff3cd;padding:6px"><b>地図の上の出発したい場所を押してください</b>（店のピンを押すと、その店から出発）</div>';
+    if (pickMine) h += '<div class="note" id="trPickMsg" style="background:#d9f2e3;padding:6px"><b>地図で自分の家の場所を押してください</b>（押した所がずっと「家」になります） <button type="button" class="purchbtn" id="trMyHomeNo">やめる</button></div>';
+    else if (S.pickHome) h += '<div class="note" id="trPickMsg" style="background:#fff3cd;padding:6px"><b>地図の上の出発したい場所を押してください</b>（店のピンを押すと、その店から出発）</div>';
     else if (S.mode === "pick") h += '<div class="note">地図の店のピンを押すと回る店に入り、番号の付いた店を押すと外れます</div>';
-    if (!S.pickHome && pid(S.home) !== pid(HOME0)) h += '<div class="note" style="background:#fff3cd;padding:6px"><b>今の出発地は「' + esc(S.home.name) + '」です（家ではありません）</b> <button type="button" class="purchbtn" id="trHomeReset2">家から出発に戻す</button></div>';
+    if (!pickMine && !S.pickHome && pid(S.home) !== pid(HOME0)) h += '<div class="note" style="background:#fff3cd;padding:6px"><b>今の出発地は「' + esc(S.home.name) + '」です（家ではありません）</b> <button type="button" class="purchbtn" id="trHomeReset2">家から出発に戻す</button></div>';
     h += '<div id="trMap" class="tr-map"></div>';
     // 結果
     const sim = res.sim;
@@ -389,6 +402,7 @@
     bind(main, res, up);
     mapEl = main.querySelector("#trMap");
     drawMap(mapEl, cands, res.order, (s) => {
+      if (pickMine) { toast("店のピンではなく、家の場所を押してください"); return; }
       if (S.pickHome) { S.home = { lat: s.lat, lng: s.lng, name: s.name }; S.pickHome = false; save(); render(); toast("出発地を「" + s.name + "」にしました"); return; }
       const inRoute = lastOrder.includes(s.id), wasHand = S.hand.includes(s.id);
       const drop = (k) => { S[k] = S[k].filter((x) => x !== s.id); };
@@ -444,7 +458,10 @@
     on("trOffClear", "click", () => { S.off = []; re(); });
     on("trPickClear", "click", () => { S.picked = []; S.hand = []; re(); });
     ["trHomeReset", "trHomeReset2"].forEach((id) => on(id, "click", () => { S.home = HOME0; S.pickHome = false; viewKey = null; re(); toast("家から出発に戻しました"); }));
-    on("trHomeMap", "click", async () => { S.pickHome = true; save(); await render(); setTimeout(() => { const m = $("trPickMsg"), bar = document.querySelector(".bar"); if (m) window.scrollTo(0, m.getBoundingClientRect().top + window.scrollY - (bar ? bar.offsetHeight : 0) - 8); }, 50); });
+    const toMap = () => { setTimeout(() => { const m = $("trPickMsg"), bar = document.querySelector(".bar"); if (m) window.scrollTo(0, m.getBoundingClientRect().top + window.scrollY - (bar ? bar.offsetHeight : 0) - 8); }, 50); };
+    on("trHomeMap", "click", async () => { pickMine = false; S.pickHome = true; save(); await render(); toMap(); });
+    on("trMyHome", "click", async () => { pickMine = true; S.pickHome = false; save(); zoomHome = true; await render(); toMap(); });
+    on("trMyHomeNo", "click", () => { pickMine = false; re(); });
     on("trCtrMap", "click", () => { S.pickCenter = true; re(); });
     on("trCtrHome", "click", () => { S.center = null; re(); });
     const here = (f) => { if (!navigator.geolocation) return toast("このスマホでは現在地が取れません"); toast("現在地を調べています…"); navigator.geolocation.getCurrentPosition((p) => { f({ lat: p.coords.latitude, lng: p.coords.longitude }); viewKey = null; re(); toast("現在地にしました"); }, () => toast("現在地を取れませんでした"), { enableHighAccuracy: true, timeout: 15000 }); };
