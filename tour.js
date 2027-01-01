@@ -17,6 +17,7 @@
   try { Object.assign(S, JSON.parse(localStorage.getItem(LS) || "{}")); } catch (e) {}
   if (!S.stay60) { S.stay = 60; S.stay60 = true; } // 1店60分を標準にした（2026-11-13）
   if (!(S.maxn >= 0) || !S.max7) { S.maxn = 7; S.max7 = true; } // 1日に回るのは最大7店を標準にした（2027-01-02）。0は上限なし
+  S.pickHome = false; S.pickCenter = false; // 「地図で選ぶ」の待ち状態は、開き直したら持ち越さない
   ["never", "star", "unstar", "picked", "off", "my", "cities"].forEach((k) => { if (!Array.isArray(S[k])) S[k] = []; });
   // 星：大阪・京都・奈良・兵庫の店は最初から星つき（外したものは unstar に入る）
   const STAR_PREFS = ["大阪府", "京都府", "奈良県", "兵庫県"];
@@ -248,7 +249,12 @@
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
     layer = L.layerGroup().addTo(map);
     const pts = [[S.home.lat, S.home.lng]];
-    L.marker([S.home.lat, S.home.lng], { icon: L.divIcon({ className: "tr-pin tr-home", html: "家", iconSize: [26, 26] }) }).addTo(layer);
+    // 家の印はいつも家の場所。出発地を変えた日は、別の「出」の印を出す
+    L.marker([HOME0.lat, HOME0.lng], { icon: L.divIcon({ className: "tr-pin tr-home", html: "家", iconSize: [26, 26] }) }).addTo(layer);
+    if (pid(S.home) !== pid(HOME0)) {
+      L.marker([S.home.lat, S.home.lng], { icon: L.divIcon({ className: "tr-pin tr-home tr-dep", html: "出", iconSize: [26, 26] }) }).addTo(layer).bindTooltip("出発：" + esc(S.home.name));
+      if (S.back) pts.push([HOME0.lat, HOME0.lng]);
+    }
     const idx = new Map(order.map((s, i) => [s.id, i + 1]));
     const near = all().filter((s) => cands.length && cands.some((c) => km(c, s) < 15));
     const show = S.mode === "pick" ? all().filter((s) => km(S.center || S.home, s) < 40) : near.length ? near : cands;
@@ -275,6 +281,7 @@
     if (!main) return;
     if (!ST) { main.innerHTML = '<div class="empty"><b>店のデータを読み込んでいます…</b></div>'; try { await load(); } catch (e) { main.innerHTML = '<div class="empty"><b>店のデータを読み込めませんでした</b><div class="note">一度電波のある所で開いてください。</div></div>'; return; } }
     if (!S.date || S.date < today()) S.date = today();
+    if (S.homeDate !== today()) { S.home = HOME0; S.homeDate = today(); save(); } // 出発地を変えるのはその日だけ。次の日は家に戻す
     const day = new Date(S.date + "T00:00:00").getDay();
     const cands = candidates();
     const groups = split(cands, S.groups);
@@ -360,7 +367,7 @@
     bind(main, res, up);
     mapEl = main.querySelector("#trMap");
     drawMap(mapEl, cands, res.order, (s) => {
-      if (S.pickHome) { S.home = { lat: s.lat, lng: s.lng, name: s.name }; S.pickHome = false; re(); toast("出発地を「" + s.name + "」にしました"); return; }
+      if (S.pickHome) { S.home = { lat: s.lat, lng: s.lng, name: s.name }; S.pickHome = false; save(); render(); toast("出発地を「" + s.name + "」にしました"); return; }
       if (S.mode === "pick") { const i = S.picked.indexOf(s.id); if (i >= 0) S.picked.splice(i, 1); else S.picked.push(s.id); }
       else { const i = S.off.indexOf(s.id); if (i >= 0) S.off.splice(i, 1); else if (cands.some((c) => c.id === s.id)) S.off.push(s.id); else { toast("範囲の外の店です。「地図で選ぶ」にすると自由に選べます"); return; } }
       save(); render();
