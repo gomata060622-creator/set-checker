@@ -23,7 +23,7 @@
   };
   const WD = ["日", "月", "火", "水", "木", "金", "土"];
   let ST = null, loading = null, map = null, layer = null, mapEl = null;
-  let S = { home: HOME0, mode: "area", pref: "大阪府", cities: [], area: "", center: null, radius: 5, picked: [], off: [], dep: "10:00", stay: 60, speed: 20, back: true, groups: 1, g: 0, my: [], day: null, never: [], date: "", star: [], unstar: [], hand: [], maxn: 7, arrMode: true };
+  let S = { home: HOME0, mode: "area", pref: "大阪府", cities: [], area: "", center: null, radius: 5, picked: [], off: [], dep: "10:00", stay: 60, speed: 20, back: true, groups: 1, g: 0, my: [], day: null, never: [], date: "", star: [], unstar: [], hand: [], fill: true, maxn: 7, arrMode: true };
   try { Object.assign(S, JSON.parse(localStorage.getItem(LS) || "{}")); } catch (e) {}
   if (!S.stay60) { S.stay = 60; S.stay60 = true; } // 1店60分を標準にした（2026-11-13）
   if (!(S.maxn >= 0) || !S.max7) { S.maxn = 7; S.max7 = true; } // 1日に回るのは最大7店を標準にした（2027-01-02）。0は上限なし
@@ -119,6 +119,7 @@
   }
 
   // ---------- 回る候補 ----------
+  let filled = new Set();
   function candidates() {
     const st = all();
     let c = [];
@@ -133,7 +134,17 @@
       c = st.filter((s) => p.has(s.id));
     }
     const off = new Set(S.off);
-    return c.filter((s) => !off.has(s.id) && !notOpen(s));
+    const base = c.filter((s) => !notOpen(s)), left = base.filter((s) => !off.has(s.id));
+    // 「今日は外す」で店が足りなくなったら、外した分だけ、選んだ範囲に近い星の店で埋める
+    filled = new Set();
+    const need = Math.min(S.maxn > 0 ? S.maxn : 99, base.length) - left.length;
+    if (S.fill && need > 0) {
+      const has = new Set(base.map((s) => s.id));
+      st.filter((s) => !has.has(s.id) && !off.has(s.id) && starred(s) && !notOpen(s))
+        .map((s) => ({ s, d: Math.min(...base.map((b) => km(b, s))) })).filter((x) => x.d < 15)
+        .sort((a, b) => a.d - b.d).slice(0, need).forEach((x) => { left.push(x.s); filled.add(x.s.id); });
+    }
+    return left;
   }
 
   // まだ開店していない店（「2027年2月中旬グランドオープン」「12月10日オープン予定」など）は外す
@@ -367,6 +378,7 @@
       ' 最大 <select id="trMax">' + [3, 4, 5, 6, 7, 8, 10, 0].map((m) => '<option value="' + m + '"' + (m === S.maxn ? " selected" : "") + ">" + (m ? m + "店" : "上限なし") + "</option>").join("") + "</select>" +
       ' 速さ <select id="trSpd">' + [15, 20, 25, 30, 40].map((m) => '<option' + (m === S.speed ? " selected" : "") + ">" + m + "</option>").join("") + "</select>km/h" +
       ' <label><input type="checkbox" id="trBack"' + (S.back ? " checked" : "") + ">最後は家に帰る</label>" +
+      ' <label><input type="checkbox" id="trFill"' + (S.fill ? " checked" : "") + ">外した分は近くの店で埋める</label>" +
       ' 分ける <select id="trGrp">' + [1, 2, 3, 4].map((n) => '<option' + (n === S.groups ? " selected" : "") + ">" + n + "</option>").join("") + "</select>つ</div>";
     if (groups.length > 1) h += '<div class="tr-tabs">' + groups.map((g, i) => '<button type="button" class="purchbtn' + (i === gi ? " dcon" : "") + '" data-g="' + i + '">' + esc(g.name) + "（" + g.l.length + "店）</button>").join("") + "</div>";
     // 地図
@@ -383,7 +395,7 @@
     h += '<div class="tr-sum">候補 ' + grp.length + "店のうち <b>" + res.order.length + "店</b> 回れます" + (res.order.length ? "（" + hhmm(sim.leave) + "出発 → " + hhmm(sim.end) + (S.back ? "帰着" : "最後の店を出る") + "）" : "") + "</div>";
     if (res.order.length) {
       h += '<div class="tr-sum"><b>' + hhmm(sim.leave) + "</b> に" + (pid(S.home) === pid(HOME0) ? "家" : esc(S.home.name)) + "を出る（最初の店まで約" + Math.round(sim.leg) + "分）</div>";
-      h += '<ol class="tr-list">' + sim.rows.map((r, i) => '<li><b>' + hhmm(r.arr) + "</b>着 " + esc(r.s.name) + '<div class="note">' + (r.h ? "営業 " + esc(r.h.t) : "営業時間不明") + (r.s.note ? "　<b>" + esc(r.s.note) + "</b>" : "") + saleBadge(r.s) + (r.wait > 0 ? "（開店まで" + Math.round(r.wait) + "分待ち）" : "") + "　前から約" + r.km.toFixed(1) + "km・" + esc(r.s.address || "") + ' <button type="button" class="purchbtn" data-off="' + esc(r.s.id) + '">今日は外す</button> <button type="button" class="purchbtn" data-never="' + esc(r.s.id) + '">もう行かない</button> ' + starBtn(r.s) + "</div></li>").join("") + "</ol>";
+      h += '<ol class="tr-list">' + sim.rows.map((r, i) => '<li><b>' + hhmm(r.arr) + "</b>着 " + esc(r.s.name) + (filled.has(r.s.id) ? "（近くから追加）" : "") + '<div class="note">' + (r.h ? "営業 " + esc(r.h.t) : "営業時間不明") + (r.s.note ? "　<b>" + esc(r.s.note) + "</b>" : "") + saleBadge(r.s) + (r.wait > 0 ? "（開店まで" + Math.round(r.wait) + "分待ち）" : "") + "　前から約" + r.km.toFixed(1) + "km・" + esc(r.s.address || "") + ' <button type="button" class="purchbtn" data-off="' + esc(r.s.id) + '">今日は外す</button> <button type="button" class="purchbtn" data-never="' + esc(r.s.id) + '">もう行かない</button> ' + starBtn(r.s) + "</div></li>").join("") + "</ol>";
       if (S.back) h += '<div class="note">最後の店から家まで約' + sim.back.toFixed(1) + "km</div>";
       h += '<div class="actions"><button type="button" class="btn btn-primary" id="trCsv">ツーリングサポーター用に書き出す</button></div>';
       h += '<div class="actions">' + gmapLinks(res.order).map((u, i, a) => '<a class="btn" target="_blank" rel="noopener" href="' + esc(u) + '">Googleマップで開く' + (a.length > 1 ? "（" + (i + 1) + "/" + a.length + "）" : "") + "</a>").join("") + "</div>";
@@ -409,7 +421,7 @@
       const drop = (k) => { S[k] = S[k].filter((x) => x !== s.id); };
       if (inRoute || (wasHand && cands.some((c) => c.id === s.id))) { // 番号の付いた店（または選んだのに入らなかった店）を押したら外す
         drop("hand");
-        if (S.mode === "pick") drop("picked"); else S.off.push(s.id);
+        if (S.mode === "pick" && !filled.has(s.id)) drop("picked"); else S.off.push(s.id);
         save(); render(); toast("「" + s.name + "」を外しました" + (S.mode === "pick" ? "" : "。戻すのは下の「今日は外した店」から")); return;
       }
       if (S.mode !== "pick" && !cands.some((c) => c.id === s.id)) { toast("範囲の外の店です。「地図で選ぶ」にすると自由に選べます"); return; }
@@ -455,6 +467,7 @@
     on("trMax", "change", (e) => { S.maxn = +e.target.value; re(); });
     on("trSpd", "change", (e) => { S.speed = +e.target.value; re(); });
     on("trBack", "change", (e) => { S.back = e.target.checked; re(); });
+    on("trFill", "change", (e) => { S.fill = e.target.checked; re(); });
     on("trGrp", "change", (e) => { S.groups = +e.target.value; S.g = 0; re(); });
     on("trNeverClear", "click", () => { S.never = []; re(); toast("もう行かない店を全部戻しました"); });
     on("trOffClear", "click", () => { S.off = []; re(); });
