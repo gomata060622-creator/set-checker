@@ -13,7 +13,7 @@
   };
   const WD = ["日", "月", "火", "水", "木", "金", "土"];
   let ST = null, loading = null, map = null, layer = null, mapEl = null;
-  let S = { home: HOME0, mode: "area", pref: "大阪府", cities: [], area: "", center: null, radius: 5, picked: [], off: [], dep: "10:00", stay: 60, speed: 20, back: true, groups: 1, g: 0, my: [], day: null, never: [], date: "", star: [], unstar: [], maxn: 7 };
+  let S = { home: HOME0, mode: "area", pref: "大阪府", cities: [], area: "", center: null, radius: 5, picked: [], off: [], dep: "10:00", stay: 60, speed: 20, back: true, groups: 1, g: 0, my: [], day: null, never: [], date: "", star: [], unstar: [], maxn: 7, arrMode: true };
   try { Object.assign(S, JSON.parse(localStorage.getItem(LS) || "{}")); } catch (e) {}
   if (!S.stay60) { S.stay = 60; S.stay60 = true; } // 1店60分を標準にした（2026-11-13）
   if (!(S.maxn >= 0) || !S.max7) { S.maxn = 7; S.max7 = true; } // 1日に回るのは最大7店を標準にした（2027-01-02）。0は上限なし
@@ -158,20 +158,24 @@
   // 閉店に間に合う店だけで、なるべく多く回れる順を作る（安く足せる店から順に差し込む → 2-opt で縮める）
   function simulate(order, day) {
     let t = toMin(S.dep) || 600, pos = S.home, rows = [], ok = true;
+    const leg = order.length ? mins(S.home, order[0]) : 0;
+    if (S.arrMode) t -= leg; // 時刻は「最初の店に着く時刻」。出る時刻はそこから逆算する
+    let leave = t;
     for (const s of order) {
       t += mins(pos, s);
       const h = hoursOf(s, day);
       let wait = 0;
       if (h && t < h.o) { wait = h.o - t; t = h.o; }
+      if (S.arrMode && !rows.length) { wait = 0; leave = t - leg; } // 開店前に着かないように、出る時刻を遅らせる
       const arr = t;
       if (h && arr + S.stay > h.c) ok = false;
       rows.push({ s, arr, wait, h, km: dkm(pos, s) });
       t += S.stay; pos = s;
     }
     const backMin = S.back ? mins(pos, HOME0) : 0;
-    return { ok, rows, end: t + backMin, back: S.back ? dkm(pos, HOME0) : 0 };
+    return { ok, rows, leave, leg, end: t + backMin, back: S.back ? dkm(pos, HOME0) : 0 };
   }
-  const cost = (order, day) => { const r = simulate(order, day); return r.ok ? r.end : Infinity; };
+  const cost = (order, day) => { const r = simulate(order, day); return r.ok ? r.end + (S.arrMode ? r.leg : 0) : Infinity; };
   function plan(list, day, limitEnd, maxn) {
     let order = [], rest = list.slice();
     const lim = limitEnd != null ? limitEnd : 24 * 60 * 2;
@@ -181,7 +185,7 @@
         for (let i = 0; i <= order.length; i++) {
           const o = order.slice(0, i).concat([s], order.slice(i));
           const c = cost(o, day);
-          if (c <= lim && (!best || c < best.c)) best = { o, c, s };
+          if (c < Infinity && c <= lim && (!best || c < best.c)) best = { o, c, s };
         }
       }
       if (!best) break;
@@ -329,7 +333,7 @@
     // 条件
     h += '<div class="tr-box tr-row">' +
       '日 <input type="date" id="trDate" value="' + esc(S.date) + '"> (' + WD[day] + ")" +
-      ' 出発 <input type="time" id="trDep" value="' + esc(S.dep) + '">' +
+      ' <input type="time" id="trDep" value="' + esc(S.dep) + '"> <select id="trArr"><option value="1"' + (S.arrMode ? " selected" : "") + '>に最初の店に着く</option><option value="0"' + (S.arrMode ? "" : " selected") + ">に出発する</option></select>" +
       ' 1店 <select id="trStay">' + [15, 20, 30, 40, 45, 60, 90].map((m) => '<option' + (m === S.stay ? " selected" : "") + ">" + m + "</option>").join("") + "</select>分" +
       ' 最大 <select id="trMax">' + [3, 4, 5, 6, 7, 8, 10, 0].map((m) => '<option value="' + m + '"' + (m === S.maxn ? " selected" : "") + ">" + (m ? m + "店" : "上限なし") + "</option>").join("") + "</select>" +
       ' 速さ <select id="trSpd">' + [15, 20, 25, 30, 40].map((m) => '<option' + (m === S.speed ? " selected" : "") + ">" + m + "</option>").join("") + "</select>km/h" +
@@ -345,8 +349,9 @@
     if (capped) h += '<div class="note"><b>候補が' + capped + '店あるので、出発地に近い' + MAX + '店で計算しています。</b>範囲をしぼるか「分ける」を増やしてください。</div>';
     const dnote = durState === "道路" && grp.every((x) => road(S.home, x)) ? "移動時間は道路で計算" : durState === "取得中" ? "道路の時間を調べています…" : "移動時間は目安（まっすぐの距離×1.3）";
     h += '<div class="note">' + dnote + "</div>";
-    h += '<div class="tr-sum">候補 ' + grp.length + "店のうち <b>" + res.order.length + "店</b> 回れます" + (res.order.length ? "（" + hhmm(toMin(S.dep)) + "出発 → " + hhmm(sim.end) + (S.back ? "帰着" : "最後の店を出る") + "）" : "") + "</div>";
+    h += '<div class="tr-sum">候補 ' + grp.length + "店のうち <b>" + res.order.length + "店</b> 回れます" + (res.order.length ? "（" + hhmm(sim.leave) + "出発 → " + hhmm(sim.end) + (S.back ? "帰着" : "最後の店を出る") + "）" : "") + "</div>";
     if (res.order.length) {
+      h += '<div class="tr-sum"><b>' + hhmm(sim.leave) + "</b> に" + (pid(S.home) === pid(HOME0) ? "家" : esc(S.home.name)) + "を出る（最初の店まで約" + Math.round(sim.leg) + "分）</div>";
       h += '<ol class="tr-list">' + sim.rows.map((r, i) => '<li><b>' + hhmm(r.arr) + "</b>着 " + esc(r.s.name) + '<div class="note">' + (r.h ? "営業 " + esc(r.h.t) : "営業時間不明") + (r.s.note ? "　<b>" + esc(r.s.note) + "</b>" : "") + saleBadge(r.s) + (r.wait > 0 ? "（開店まで" + Math.round(r.wait) + "分待ち）" : "") + "　前から約" + r.km.toFixed(1) + "km・" + esc(r.s.address || "") + ' <button type="button" class="purchbtn" data-off="' + esc(r.s.id) + '">今日は外す</button> <button type="button" class="purchbtn" data-never="' + esc(r.s.id) + '">もう行かない</button> ' + starBtn(r.s) + "</div></li>").join("") + "</ol>";
       if (S.back) h += '<div class="note">最後の店から家まで約' + sim.back.toFixed(1) + "km</div>";
       h += '<div class="actions"><button type="button" class="btn btn-primary" id="trCsv">ツーリングサポーター用に書き出す</button></div>';
@@ -401,6 +406,7 @@
     on("trRad", "change", (e) => { S.radius = +e.target.value; S.g = 0; re(); });
     on("trDate", "change", (e) => { S.date = e.target.value || today(); re(); });
     on("trDep", "change", (e) => { S.dep = e.target.value || "10:00"; re(); });
+    on("trArr", "change", (e) => { S.arrMode = e.target.value === "1"; re(); });
     on("trStay", "change", (e) => { S.stay = +e.target.value; re(); });
     on("trMax", "change", (e) => { S.maxn = +e.target.value; re(); });
     on("trSpd", "change", (e) => { S.speed = +e.target.value; re(); });
