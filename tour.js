@@ -13,9 +13,10 @@
   };
   const WD = ["日", "月", "火", "水", "木", "金", "土"];
   let ST = null, loading = null, map = null, layer = null, mapEl = null;
-  let S = { home: HOME0, mode: "area", pref: "大阪府", cities: [], area: "", center: null, radius: 5, picked: [], off: [], dep: "10:00", stay: 60, speed: 20, back: true, groups: 1, g: 0, my: [], day: null, never: [], date: "", star: [], unstar: [] };
+  let S = { home: HOME0, mode: "area", pref: "大阪府", cities: [], area: "", center: null, radius: 5, picked: [], off: [], dep: "10:00", stay: 60, speed: 20, back: true, groups: 1, g: 0, my: [], day: null, never: [], date: "", star: [], unstar: [], maxn: 6 };
   try { Object.assign(S, JSON.parse(localStorage.getItem(LS) || "{}")); } catch (e) {}
   if (!S.stay60) { S.stay = 60; S.stay60 = true; } // 1店60分を標準にした（2026-11-13）
+  if (!(S.maxn >= 0)) S.maxn = 6; // 1日に回るのは最高6店（2027-01-02）。0は上限なし
   ["never", "star", "unstar", "picked", "off", "my", "cities"].forEach((k) => { if (!Array.isArray(S[k])) S[k] = []; });
   // 星：大阪・京都・奈良・兵庫の店は最初から星つき（外したものは unstar に入る）
   const STAR_PREFS = ["大阪府", "京都府", "奈良県", "兵庫県"];
@@ -170,10 +171,10 @@
     return { ok, rows, end: t + backMin, back: S.back ? dkm(pos, HOME0) : 0 };
   }
   const cost = (order, day) => { const r = simulate(order, day); return r.ok ? r.end : Infinity; };
-  function plan(list, day, limitEnd) {
+  function plan(list, day, limitEnd, maxn) {
     let order = [], rest = list.slice();
     const lim = limitEnd != null ? limitEnd : 24 * 60 * 2;
-    while (rest.length) {
+    while (rest.length && !(maxn > 0 && order.length >= maxn)) {
       let best = null;
       for (const s of rest) {
         for (let i = 0; i <= order.length; i++) {
@@ -283,7 +284,7 @@
     let capped = 0;
     if (grp.length > MAX) { capped = grp.length; grp = grp.slice().sort((a, b) => km(S.home, a) - km(S.home, b)).slice(0, MAX); }
     if (grp.length && navigator.onLine !== false) fetchDur((pid(S.home) === pid(HOME0) ? [S.home] : [S.home, HOME0]).concat(grp));
-    const res = plan(grp, day);
+    const res = plan(grp, day, null, S.maxn);
     const prefs = [...new Set(all().map((s) => s.pref))].filter(Boolean);
     const cities = [...new Set(all().filter((s) => s.pref === S.pref).map((s) => cityKey(s)))].sort((a, b) => a.localeCompare(b, "ja"));
     let h = '<section class="tr">';
@@ -323,6 +324,7 @@
       '日 <input type="date" id="trDate" value="' + esc(S.date) + '"> (' + WD[day] + ")" +
       ' 出発 <input type="time" id="trDep" value="' + esc(S.dep) + '">' +
       ' 1店 <select id="trStay">' + [15, 20, 30, 40, 45, 60, 90].map((m) => '<option' + (m === S.stay ? " selected" : "") + ">" + m + "</option>").join("") + "</select>分" +
+      ' 最大 <select id="trMax">' + [3, 4, 5, 6, 7, 8, 10, 0].map((m) => '<option value="' + m + '"' + (m === S.maxn ? " selected" : "") + ">" + (m ? m + "店" : "上限なし") + "</option>").join("") + "</select>" +
       ' 速さ <select id="trSpd">' + [15, 20, 25, 30, 40].map((m) => '<option' + (m === S.speed ? " selected" : "") + ">" + m + "</option>").join("") + "</select>km/h" +
       ' <label><input type="checkbox" id="trBack"' + (S.back ? " checked" : "") + ">最後は家に帰る</label>" +
       ' 分ける <select id="trGrp">' + [1, 2, 3, 4].map((n) => '<option' + (n === S.groups ? " selected" : "") + ">" + n + "</option>").join("") + "</select>つ</div>";
@@ -344,7 +346,8 @@
       h += '<div class="actions">' + gmapLinks(res.order).map((u, i, a) => '<a class="btn" target="_blank" rel="noopener" href="' + esc(u) + '">Googleマップで開く' + (a.length > 1 ? "（" + (i + 1) + "/" + a.length + "）" : "") + "</a>").join("") + "</div>";
       h += '<div class="note">書き出したCSVは、ツーリングサポーターのWeb版マイページの「My地点」→「地点をインポート」で取り込めます（1回100件まで）。経由地は8か所までなので、9店以上の日はルートを分けてください。移動時間は、まっすぐの距離×1.3を速さで割った目安です。</div>';
     }
-    if (res.left.length) h += '<div class="tr-box"><b>時間内に回れない店（' + res.left.length + "店）</b>" + res.left.map((s) => '<div class="note">' + esc(s.name) + "（" + ((hoursOf(s, day) || {}).t || "営業時間不明") + "）" + (s.note ? " " + esc(s.note) : "") + saleBadge(s) + ' <button type="button" class="purchbtn" data-never="' + esc(s.id) + '">もう行かない</button> ' + starBtn(s) + "</div>").join("") + "</div>";
+    const full = S.maxn > 0 && res.order.length >= S.maxn;
+    if (res.left.length) h += '<details class="tr-box"' + (full ? "" : " open") + "><summary><b>" + (full ? "今日は入らない店（1日" + S.maxn + "店まで・" : "時間内に回れない店（") + res.left.length + "店）</b></summary>" + res.left.map((s) => '<div class="note">' + esc(s.name) + "（" + ((hoursOf(s, day) || {}).t || "営業時間不明") + "）" + (s.note ? " " + esc(s.note) : "") + saleBadge(s) + ' <button type="button" class="purchbtn" data-never="' + esc(s.id) + '">もう行かない</button> ' + starBtn(s) + "</div>").join("") + "</details>";
     if (S.off.length) h += '<div class="note">今日は外した店 ' + S.off.length + '店 <button type="button" class="purchbtn" id="trOffClear">外した店を戻す</button></div>';
     if (S.never.length) { const byId = new Map(every().map((x) => [x.id, x])); h += '<details class="tr-box"><summary>もう行かない店（' + S.never.length + '店）</summary>' + S.never.map((id) => '<div class="note">' + esc((byId.get(id) || {}).name || id) + ' <button type="button" class="purchbtn" data-unnever="' + esc(id) + '">戻す</button></div>').join("") + "</details>"; }
     // 自分で足す店
@@ -392,6 +395,7 @@
     on("trDate", "change", (e) => { S.date = e.target.value || today(); re(); });
     on("trDep", "change", (e) => { S.dep = e.target.value || "10:00"; re(); });
     on("trStay", "change", (e) => { S.stay = +e.target.value; re(); });
+    on("trMax", "change", (e) => { S.maxn = +e.target.value; re(); });
     on("trSpd", "change", (e) => { S.speed = +e.target.value; re(); });
     on("trBack", "change", (e) => { S.back = e.target.checked; re(); });
     on("trGrp", "change", (e) => { S.groups = +e.target.value; S.g = 0; re(); });

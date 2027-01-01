@@ -1,7 +1,40 @@
 {
- "made": "2026-12-30",
+ "made": "2027-01-02",
  "area": "近畿のブックオフ",
  "sales": [
+  {
+   "k": "ultra2701",
+   "t": "ウルトラセール 本20%オフ（新品の本は対象外。一部対象外の店あり）",
+   "dates": [
+    "2027-01-02",
+    "2027-01-03",
+    "2027-01-04",
+    "2027-01-05"
+   ]
+  },
+  {
+   "k": "kashiba2701",
+   "t": "年始の本20%オフ（香芝店だけ日程が違う）",
+   "dates": [
+    "2027-01-04",
+    "2027-01-05",
+    "2027-01-06",
+    "2027-01-07"
+   ]
+  },
+  {
+   "k": "furu2701",
+   "t": "古本市場の初売り（文庫・児童書・絵本などと80〜100円コミック、5冊以上で10%オフ。コミック文庫は対象外）",
+   "dates": [
+    "2027-01-01",
+    "2027-01-02",
+    "2027-01-03",
+    "2027-01-04",
+    "2027-01-05",
+    "2027-01-06",
+    "2027-01-07"
+   ]
+  },
   {
    "k": "kansha",
    "t": "お客様感謝デー（書籍250円ごとに50円分の買い物券）",
@@ -20,232 +53,423 @@
  ],
  "stores": {
   "bo20092": [
+   "ultra2701",
    "kansha"
   ],
   "bo20119": [
+   "ultra2701",
    "kansha"
   ],
   "bo20242": [
+   "ultra2701",
    "kansha"
   ],
   "bo20244": [
+   "ultra2701",
    "kansha"
   ],
   "bo20246": [
+   "ultra2701",
    "kansha"
   ],
   "bo20252": [
+   "ultra2701",
    "kansha"
   ],
   "bo20257": [
+   "ultra2701",
    "kansha"
   ],
   "bo20264": [
+   "ultra2701",
    "kansha"
   ],
   "bo20282": [
+   "ultra2701",
    "kansha"
   ],
   "bo20331": [
+   "ultra2701",
    "kansha"
   ],
   "bo20336": [
+   "ultra2701",
    "kansha"
   ],
   "bo20337": [
+   "ultra2701",
    "kansha"
   ],
   "bo20345": [
+   "ultra2701",
    "kansha"
   ],
   "bo20347": [
+   "ultra2701",
    "kansha"
   ],
   "bo20367": [
+   "ultra2701",
    "kansha"
   ],
   "bo20371": [
+   "ultra2701",
    "kansha"
   ],
   "bo20451": [
+   "ultra2701",
    "kansha"
   ],
   "bo20457": [
+   "ultra2701",
    "kansha"
   ],
   "bo20461": [
+   "ultra2701",
    "kansha"
   ],
   "bo20471": [
+   "ultra2701",
    "kansha"
   ],
   "bo20475": [
+   "ultra2701",
    "kansha"
   ],
   "bo20483": [
+   "ultra2701",
    "kansha"
   ],
   "bo20484": [
+   "ultra2701",
    "kansha"
   ],
   "bo20501": [
+   "ultra2701",
    "kansha"
   ],
   "bo20519": [
+   "ultra2701",
    "kansha"
   ],
   "bo20520": [
+   "ultra2701",
    "kansha"
   ],
   "bo20522": [
+   "ultra2701",
    "kansha"
   ],
   "bo20558": [
+   "ultra2701",
    "kansha"
   ],
   "bo20559": [
+   "ultra2701",
    "kansha"
   ],
   "fr0013": [
+   "furu2701",
    "furu_day"
   ],
   "fr0018": [
+   "furu2701",
    "furu_day"
   ],
   "fr0032": [
+   "furu2701",
    "furu_day"
   ],
   "fr0121": [
    "furu_day"
   ],
   "fr0150": [
+   "furu2701",
    "furu_day"
   ],
   "fr0015": [
+   "furu2701",
    "furu_day"
   ],
   "fr0023": [
+   "furu2701",
    "furu_day"
   ],
   "fr0024": [
+   "furu2701",
    "furu_day"
   ],
   "fr0025": [
+   "furu2701",
    "furu_day"
   ],
   "fr0028": [
+   "furu2701",
    "furu_day"
   ],
   "fr0029": [
+   "furu2701",
    "furu_day"
   ],
   "fr0030": [
+   "furu2701",
    "furu_day"
   ],
   "fr0033": [
+   "furu2701",
    "furu_day"
   ],
   "fr0034": [
+   "furu2701",
    "furu_day"
   ],
   "fr0036": [
+   "furu2701",
    "furu_day"
   ],
   "fr0037": [
+   "furu2701",
    "furu_day"
   ],
   "fr0039": [
+   "furu2701",
    "furu_day"
   ],
   "fr0040": [
+   "furu2701",
    "furu_day"
   ],
   "fr0041": [
+   "furu2701",
    "furu_day"
   ],
   "fr0042": [
+   "furu2701",
    "furu_day"
   ],
   "fr0052": [
+   "furu2701",
    "furu_day"
   ],
   "fr0053": [
+   "furu2701",
    "furu_day"
   ],
   "fr0060": [
+   "furu2701",
    "furu_day"
   ],
   "fr0061": [
+   "furu2701",
    "furu_day"
   ],
   "fr0068": [
+   "furu2701",
    "furu_day"
   ],
   "fr0091": [
+   "furu2701",
    "furu_day"
   ],
   "fr0093": [
+   "furu2701",
    "furu_day"
   ],
   "fr0096": [
+   "furu2701",
    "furu_day"
   ],
   "fr0105": [
+   "furu2701",
    "furu_day"
   ],
   "fr0107": [
+   "furu2701",
    "furu_day"
   ],
   "fr0112": [
+   "furu2701",
    "furu_day"
   ],
   "fr0117": [
+   "furu2701",
    "furu_day"
   ],
   "fr0134": [
+   "furu2701",
    "furu_day"
   ],
   "fr0149": [
+   "furu2701",
    "furu_day"
   ],
   "fr0005": [
+   "furu2701",
    "furu_day"
   ],
   "fr0006": [
+   "furu2701",
    "furu_day"
   ],
   "fr0012": [
+   "furu2701",
    "furu_day"
   ],
   "fr0014": [
+   "furu2701",
    "furu_day"
   ],
   "fr0021": [
+   "furu2701",
    "furu_day"
   ],
   "fr0031": [
+   "furu2701",
    "furu_day"
   ],
   "fr0038": [
+   "furu2701",
    "furu_day"
   ],
   "fr0063": [
+   "furu2701",
    "furu_day"
   ],
   "fr0066": [
+   "furu2701",
    "furu_day"
   ],
   "fr0073": [
+   "furu2701",
    "furu_day"
   ],
   "fr0077": [
+   "furu2701",
    "furu_day"
   ],
   "fr0085": [
+   "furu2701",
    "furu_day"
   ],
   "fr0153": [
    "furu_day"
+  ],
+  "bo10131": [
+   "ultra2701"
+  ],
+  "bo10402": [
+   "ultra2701"
+  ],
+  "bo10088": [
+   "ultra2701"
+  ],
+  "bo10624": [
+   "ultra2701"
+  ],
+  "bo10815": [
+   "ultra2701"
+  ],
+  "bo10745": [
+   "ultra2701"
+  ],
+  "bo10605": [
+   "ultra2701"
+  ],
+  "bo10597": [
+   "ultra2701"
+  ],
+  "bo10518": [
+   "ultra2701"
+  ],
+  "bo41106": [
+   "ultra2701"
+  ],
+  "bo10497": [
+   "ultra2701"
+  ],
+  "bo10840": [
+   "ultra2701"
+  ],
+  "bo10442": [
+   "ultra2701"
+  ],
+  "bo80208": [
+   "ultra2701"
+  ],
+  "bo10716": [
+   "ultra2701"
+  ],
+  "bo10129": [
+   "ultra2701"
+  ],
+  "bo10867": [
+   "ultra2701"
+  ],
+  "bo10808": [
+   "ultra2701"
+  ],
+  "bo63003": [
+   "ultra2701"
+  ],
+  "bo10583": [
+   "ultra2701"
+  ],
+  "bo10414": [
+   "ultra2701"
+  ],
+  "bo10866": [
+   "ultra2701"
+  ],
+  "bo10847": [
+   "ultra2701"
+  ],
+  "bo10822": [
+   "ultra2701"
+  ],
+  "bo10283": [
+   "ultra2701"
+  ],
+  "bo10571": [
+   "ultra2701"
+  ],
+  "bo10122": [
+   "ultra2701"
+  ],
+  "bo10718": [
+   "ultra2701"
+  ],
+  "bo10142": [
+   "ultra2701"
+  ],
+  "bo10843": [
+   "ultra2701"
+  ],
+  "bo10123": [
+   "ultra2701"
+  ],
+  "bo10726": [
+   "ultra2701"
+  ],
+  "bo10666": [
+   "ultra2701"
+  ],
+  "bo10557": [
+   "ultra2701"
+  ],
+  "bo10126": [
+   "ultra2701"
+  ],
+  "bo10086": [
+   "ultra2701"
+  ],
+  "bo10817": [
+   "ultra2701"
+  ],
+  "bo10859": [
+   "kashiba2701"
+  ],
+  "bo10825": [
+   "ultra2701"
   ]
  },
  "news": []
