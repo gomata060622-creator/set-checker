@@ -13,12 +13,12 @@
   };
   const WD = ["日", "月", "火", "水", "木", "金", "土"];
   let ST = null, loading = null, map = null, layer = null, mapEl = null;
-  let S = { home: HOME0, mode: "area", pref: "大阪府", cities: [], area: "", center: null, radius: 5, picked: [], off: [], dep: "10:00", stay: 60, speed: 20, back: true, groups: 1, g: 0, my: [], day: null, never: [], date: "", star: [], unstar: [], maxn: 7, arrMode: true };
+  let S = { home: HOME0, mode: "area", pref: "大阪府", cities: [], area: "", center: null, radius: 5, picked: [], off: [], dep: "10:00", stay: 60, speed: 20, back: true, groups: 1, g: 0, my: [], day: null, never: [], date: "", star: [], unstar: [], hand: [], maxn: 7, arrMode: true };
   try { Object.assign(S, JSON.parse(localStorage.getItem(LS) || "{}")); } catch (e) {}
   if (!S.stay60) { S.stay = 60; S.stay60 = true; } // 1店60分を標準にした（2026-11-13）
   if (!(S.maxn >= 0) || !S.max7) { S.maxn = 7; S.max7 = true; } // 1日に回るのは最大7店を標準にした（2027-01-02）。0は上限なし
   S.pickHome = false; S.pickCenter = false; // 「地図で選ぶ」の待ち状態は、開き直したら持ち越さない
-  ["never", "star", "unstar", "picked", "off", "my", "cities"].forEach((k) => { if (!Array.isArray(S[k])) S[k] = []; });
+  ["never", "star", "unstar", "picked", "off", "my", "cities", "hand"].forEach((k) => { if (!Array.isArray(S[k])) S[k] = []; });
   // 星：大阪・京都・奈良・兵庫の店は最初から星つき（外したものは unstar に入る）
   const STAR_PREFS = ["大阪府", "京都府", "奈良県", "兵庫県"];
   // 兵庫は姫路の手前（高砂・加古川）まで。姫路市とそれより西は最初は星なし
@@ -175,19 +175,23 @@
     const backMin = S.back ? mins(pos, HOME0) : 0;
     return { ok, rows, leave, leg, end: t + backMin, back: S.back ? dkm(pos, HOME0) : 0 };
   }
-  const cost = (order, day) => { const r = simulate(order, day); return r.ok ? r.end + (S.arrMode ? r.leg : 0) : Infinity; };
+  const cost = (order, day) => { const r = simulate(order, day); return r.ok ? r.end + (S.arrMode ? r.leg * 1.02 : 0) : Infinity; };
   function plan(list, day, limitEnd, maxn) {
     let order = [], rest = list.slice();
+    const hand = new Set(S.hand); // 地図で自分で押した店は、ほかの店より先に入れる
+    const noFit = new Set();
     const lim = limitEnd != null ? limitEnd : 24 * 60 * 2;
     while (rest.length && !(maxn > 0 && order.length >= maxn)) {
       let best = null;
-      for (const s of rest) {
+      const hs = rest.filter((x) => hand.has(x.id) && !noFit.has(x.id));
+      for (const s of hs.length ? hs : rest) {
         for (let i = 0; i <= order.length; i++) {
           const o = order.slice(0, i).concat([s], order.slice(i));
           const c = cost(o, day);
           if (c < Infinity && c <= lim && (!best || c < best.c)) best = { o, c, s };
         }
       }
+      if (!best && hs.length) { hs.forEach((x) => noFit.add(x.id)); continue; }
       if (!best) break;
       order = best.o; rest = rest.filter((x) => x !== best.s);
     }
@@ -254,9 +258,9 @@
     layer = L.layerGroup().addTo(map);
     const pts = [[S.home.lat, S.home.lng]];
     // 家の印はいつも家の場所。出発地を変えた日は、別の「出」の印を出す
-    L.marker([HOME0.lat, HOME0.lng], { icon: L.divIcon({ className: "tr-pin tr-home", html: "家", iconSize: [26, 26] }) }).addTo(layer);
+    L.marker([HOME0.lat, HOME0.lng], { icon: L.divIcon({ className: "tr-pin tr-home", html: "家", iconSize: [26, 26] }), interactive: false }).addTo(layer);
     if (pid(S.home) !== pid(HOME0)) {
-      L.marker([S.home.lat, S.home.lng], { icon: L.divIcon({ className: "tr-pin tr-home tr-dep", html: "出", iconSize: [26, 26] }) }).addTo(layer).bindTooltip("出発：" + esc(S.home.name));
+      L.marker([S.home.lat, S.home.lng], { icon: L.divIcon({ className: "tr-pin tr-home tr-dep", html: "出", iconSize: [26, 26], iconAnchor: [13, 40] }), interactive: false }).addTo(layer);
       if (S.back) pts.push([HOME0.lat, HOME0.lng]);
     }
     const idx = new Map(order.map((s, i) => [s.id, i + 1]));
@@ -278,14 +282,14 @@
   }
 
   // ---------- 画面 ----------
-  let host = null;
+  let host = null, lastOrder = [];
   async function render(el) {
     if (el) host = el;
     const main = host;
     if (!main) return;
     if (!ST) { main.innerHTML = '<div class="empty"><b>店のデータを読み込んでいます…</b></div>'; try { await load(); } catch (e) { main.innerHTML = '<div class="empty"><b>店のデータを読み込めませんでした</b><div class="note">一度電波のある所で開いてください。</div></div>'; return; } }
     if (!S.date || S.date < today()) S.date = today();
-    if (S.homeDate !== today()) { S.home = HOME0; S.homeDate = today(); save(); } // 出発地を変えるのはその日だけ。次の日は家に戻す
+    if (S.homeDate !== today()) { S.home = HOME0; S.off = []; S.hand = []; S.homeDate = today(); save(); } // 出発地・「今日は外す」・自分で選んだ店はその日だけ。次の日は元に戻す
     const day = new Date(S.date + "T00:00:00").getDay();
     const cands = candidates();
     const groups = split(cands, S.groups);
@@ -293,9 +297,10 @@
     let grp = groups.length > 1 ? groups[gi].l : cands;
     const MAX = 40;
     let capped = 0;
-    if (grp.length > MAX) { capped = grp.length; grp = grp.slice().sort((a, b) => km(S.home, a) - km(S.home, b)).slice(0, MAX); }
+    if (grp.length > MAX) { capped = grp.length; grp = grp.slice().sort((a, b) => S.hand.includes(b.id) - S.hand.includes(a.id) || km(S.home, a) - km(S.home, b)).slice(0, MAX); }
     if (grp.length && navigator.onLine !== false) fetchDur((pid(S.home) === pid(HOME0) ? [S.home] : [S.home, HOME0]).concat(grp));
     const res = plan(grp, day, null, S.maxn);
+    lastOrder = res.order.map((s) => s.id);
     const prefs = [...new Set(all().map((s) => s.pref))].filter(Boolean);
     const cities = [...new Set(all().filter((s) => s.pref === S.pref).map((s) => cityKey(s)))].sort((a, b) => a.localeCompare(b, "ja"));
     let h = '<section class="tr">';
@@ -342,7 +347,8 @@
     if (groups.length > 1) h += '<div class="tr-tabs">' + groups.map((g, i) => '<button type="button" class="purchbtn' + (i === gi ? " dcon" : "") + '" data-g="' + i + '">' + esc(g.name) + "（" + g.l.length + "店）</button>").join("") + "</div>";
     // 地図
     if (S.pickHome) h += '<div class="note" id="trPickMsg" style="background:#fff3cd;padding:6px"><b>地図の上の出発したい場所を押してください</b>（店のピンを押すと、その店から出発）</div>';
-    else if (S.mode === "pick") h += '<div class="note">地図の店のピンを押すと、回る店に入れたり外したりできます</div>';
+    else if (S.mode === "pick") h += '<div class="note">地図の店のピンを押すと回る店に入り、番号の付いた店を押すと外れます</div>';
+    if (!S.pickHome && pid(S.home) !== pid(HOME0)) h += '<div class="note" style="background:#fff3cd;padding:6px"><b>今の出発地は「' + esc(S.home.name) + '」です（家ではありません）</b> <button type="button" class="purchbtn" id="trHomeReset2">家から出発に戻す</button></div>';
     h += '<div id="trMap" class="tr-map"></div>';
     // 結果
     const sim = res.sim;
@@ -361,7 +367,7 @@
     const full = S.maxn > 0 && res.order.length >= S.maxn;
     if (res.left.length) h += '<details class="tr-box"' + (full ? "" : " open") + "><summary><b>" + (full ? "今日は入らない店（1日" + S.maxn + "店まで・" : "時間内に回れない店（") + res.left.length + "店）</b></summary>" + res.left.map((s) => '<div class="note">' + esc(s.name) + "（" + ((hoursOf(s, day) || {}).t || "営業時間不明") + "）" + (s.note ? " " + esc(s.note) : "") + saleBadge(s) + ' <button type="button" class="purchbtn" data-never="' + esc(s.id) + '">もう行かない</button> ' + starBtn(s) + "</div>").join("") + "</details>";
     if (S.off.length) h += '<div class="note">今日は外した店 ' + S.off.length + '店 <button type="button" class="purchbtn" id="trOffClear">外した店を戻す</button></div>';
-    if (S.never.length) { const byId = new Map(every().map((x) => [x.id, x])); h += '<details class="tr-box"><summary>もう行かない店（' + S.never.length + '店）</summary>' + S.never.map((id) => '<div class="note">' + esc((byId.get(id) || {}).name || id) + ' <button type="button" class="purchbtn" data-unnever="' + esc(id) + '">戻す</button></div>').join("") + "</details>"; }
+    if (S.never.length) { const byId = new Map(every().map((x) => [x.id, x])); h += '<details class="tr-box"><summary>もう行かない店（' + S.never.length + '店）</summary><div class="note"><button type="button" class="purchbtn" id="trNeverClear">全部戻す</button></div>' + S.never.map((id) => '<div class="note">' + esc((byId.get(id) || {}).name || id) + ' <button type="button" class="purchbtn" data-unnever="' + esc(id) + '">戻す</button></div>').join("") + "</details>"; }
     // 自分で足す店
     h += '<details class="tr-box"><summary>店を自分で足す（' + (S.my || []).length + "店）</summary>" +
       '<div class="tr-row"><input id="trMyName" placeholder="店の名前"><input id="trMyAddr" placeholder="住所"><input id="trMyHrs" placeholder="10:00~20:00" size="11"><button type="button" class="purchbtn" id="trMyAdd">住所で足す</button></div>' +
@@ -373,9 +379,18 @@
     mapEl = main.querySelector("#trMap");
     drawMap(mapEl, cands, res.order, (s) => {
       if (S.pickHome) { S.home = { lat: s.lat, lng: s.lng, name: s.name }; S.pickHome = false; save(); render(); toast("出発地を「" + s.name + "」にしました"); return; }
-      if (S.mode === "pick") { const i = S.picked.indexOf(s.id); if (i >= 0) S.picked.splice(i, 1); else S.picked.push(s.id); }
-      else { const i = S.off.indexOf(s.id); if (i >= 0) S.off.splice(i, 1); else if (cands.some((c) => c.id === s.id)) S.off.push(s.id); else { toast("範囲の外の店です。「地図で選ぶ」にすると自由に選べます"); return; } }
+      const inRoute = lastOrder.includes(s.id), wasHand = S.hand.includes(s.id);
+      const drop = (k) => { S[k] = S[k].filter((x) => x !== s.id); };
+      if (inRoute || (wasHand && cands.some((c) => c.id === s.id))) { // 番号の付いた店（または選んだのに入らなかった店）を押したら外す
+        drop("hand");
+        if (S.mode === "pick") drop("picked"); else S.off.push(s.id);
+        save(); render(); toast("「" + s.name + "」を外しました"); return;
+      }
+      if (S.mode !== "pick" && !S.off.includes(s.id) && !cands.some((c) => c.id === s.id)) { toast("範囲の外の店です。「地図で選ぶ」にすると自由に選べます"); return; }
+      drop("off"); drop("hand"); S.hand.push(s.id);
+      if (S.mode === "pick" && !S.picked.includes(s.id)) S.picked.push(s.id);
       save(); render();
+      toast(lastOrder.includes(s.id) ? "「" + s.name + "」を入れました（" + (lastOrder.indexOf(s.id) + 1) + "番目）" : notOpen(s) ? "「" + s.name + "」はまだ開店していません" : S.maxn > 0 && lastOrder.length >= S.maxn ? "もう" + S.maxn + "店選んであるので入りません。どれかを押して外してください" : "「" + s.name + "」は時間内に回れません");
     });
   }
   function saleBadge(s) {
@@ -396,10 +411,12 @@
     main.querySelectorAll("[data-area]").forEach((b) => b.addEventListener("click", () => { S.area = S.area === b.dataset.area ? "" : b.dataset.area; S.cities = []; S.g = 0; re(); }));
     main.querySelectorAll("[data-city]").forEach((b) => b.addEventListener("change", () => { const c = b.dataset.city; S.cities = b.checked ? S.cities.concat([c]) : S.cities.filter((x) => x !== c); S.area = ""; S.g = 0; re(); }));
     main.querySelectorAll("[data-g]").forEach((b) => b.addEventListener("click", () => { S.g = +b.dataset.g; re(); }));
-    main.querySelectorAll("[data-off]").forEach((b) => b.addEventListener("click", () => { S.off.push(b.dataset.off); re(); }));
-    main.querySelectorAll("[data-ev]").forEach((b) => b.addEventListener("click", () => { const u = up[+b.dataset.ev]; S.mode = "pick"; S.picked = u.st.map((x) => x.id); S.date = u.ds; S.groups = 1; S.g = 0; re(); window.scrollTo(0, 0); }));
+    main.querySelectorAll("[data-off]").forEach((b) => b.addEventListener("click", () => { S.off.push(b.dataset.off); S.hand = S.hand.filter((x) => x !== b.dataset.off); re(); }));
+    main.querySelectorAll("[data-ev]").forEach((b) => b.addEventListener("click", () => { const u = up[+b.dataset.ev]; S.mode = "pick"; S.picked = u.st.map((x) => x.id); S.hand = []; S.date = u.ds; S.groups = 1; S.g = 0; re(); window.scrollTo(0, 0); }));
     main.querySelectorAll("[data-star]").forEach((b) => b.addEventListener("click", () => { const st = all().find((x) => x.id === b.dataset.star); if (st) toggleStar(st); re(); }));
-    main.querySelectorAll("[data-never]").forEach((b) => b.addEventListener("click", () => { if (!S.never.includes(b.dataset.never)) S.never.push(b.dataset.never); S.picked = S.picked.filter((x) => x !== b.dataset.never); re(); }));
+    main.querySelectorAll("[data-never]").forEach((b) => b.addEventListener("click", () => {
+      if (!b._sure) { b._sure = true; const t = b.textContent; b.textContent = "ずっと出さない？もう一度押す"; b.style.background = "#fde2e2"; setTimeout(() => { b._sure = false; b.textContent = t; b.style.background = ""; }, 4000); return; } // 1回の押し間違いで店が消えないように
+      if (!S.never.includes(b.dataset.never)) S.never.push(b.dataset.never); S.picked = S.picked.filter((x) => x !== b.dataset.never); S.hand = S.hand.filter((x) => x !== b.dataset.never); re(); toast("もう行かない店に入れました。下の「もう行かない店」から戻せます"); }));
     main.querySelectorAll("[data-unnever]").forEach((b) => b.addEventListener("click", () => { S.never = S.never.filter((x) => x !== b.dataset.unnever); re(); }));
     main.querySelectorAll("[data-mydel]").forEach((b) => b.addEventListener("click", () => { S.my = S.my.filter((m) => m.id !== b.dataset.mydel); re(); }));
     on("trPref", "change", (e) => { S.pref = e.target.value; S.cities = []; S.area = ""; S.g = 0; re(); });
@@ -412,9 +429,10 @@
     on("trSpd", "change", (e) => { S.speed = +e.target.value; re(); });
     on("trBack", "change", (e) => { S.back = e.target.checked; re(); });
     on("trGrp", "change", (e) => { S.groups = +e.target.value; S.g = 0; re(); });
+    on("trNeverClear", "click", () => { S.never = []; re(); toast("もう行かない店を全部戻しました"); });
     on("trOffClear", "click", () => { S.off = []; re(); });
-    on("trPickClear", "click", () => { S.picked = []; re(); });
-    on("trHomeReset", "click", () => { S.home = HOME0; re(); });
+    on("trPickClear", "click", () => { S.picked = []; S.hand = []; re(); });
+    ["trHomeReset", "trHomeReset2"].forEach((id) => on(id, "click", () => { S.home = HOME0; S.pickHome = false; re(); toast("家から出発に戻しました"); }));
     on("trHomeMap", "click", async () => { S.pickHome = true; save(); await render(); setTimeout(() => { const m = $("trPickMsg"), bar = document.querySelector(".bar"); if (m) window.scrollTo(0, m.getBoundingClientRect().top + window.scrollY - (bar ? bar.offsetHeight : 0) - 8); }, 50); });
     on("trCtrMap", "click", () => { S.pickCenter = true; re(); });
     on("trCtrHome", "click", () => { S.center = null; re(); });
