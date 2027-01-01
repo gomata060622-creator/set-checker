@@ -250,9 +250,14 @@
       const s = document.createElement("script"); s.src = "leaflet.js"; s.onload = res; s.onerror = rej; document.head.appendChild(s);
     });
   }
+  let viewKey = null;
   async function drawMap(el, cands, order, onTap) {
     try { await ensureLeaflet(); } catch (e) { el.innerHTML = '<div class="note">地図を読み込めませんでした（電波がないと地図は出ません）</div>'; return; }
-    if (map) { try { map.remove(); } catch (e) {} map = null; }
+    // 店を押すたびに地図が縮まないよう、範囲を変えていない間は今の位置と大きさのまま描き直す
+    const vk = [S.mode, S.pref, S.area, S.cities.join(), S.mode === "radius" ? S.radius + "," + (S.center ? pid(S.center) : "") : "", S.groups, S.g].join("|");
+    let keep = null;
+    if (map) { try { if (viewKey === vk) keep = { c: map.getCenter(), z: map.getZoom() }; map.remove(); } catch (e) {} map = null; }
+    viewKey = vk;
     map = L.map(el, { zoomControl: true });
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
     layer = L.layerGroup().addTo(map);
@@ -277,8 +282,14 @@
     });
     if (order.length) L.polyline([[S.home.lat, S.home.lng]].concat(order.map((s) => [s.lat, s.lng])).concat(S.back ? [[HOME0.lat, HOME0.lng]] : []), { color: "#c0392b", weight: 3, opacity: 0.7 }).addTo(layer);
     if (S.mode === "radius") L.circle([(S.center || S.home).lat, (S.center || S.home).lng], { radius: S.radius * 1000, color: "#1a5fb4", weight: 1, fillOpacity: 0.05 }).addTo(layer);
-    map.on("click", (e) => { if (S.mode === "radius" && S.pickCenter) { S.center = { lat: e.latlng.lat, lng: e.latlng.lng, name: "地図で選んだ所" }; S.pickCenter = false; save(); render(); } else if (S.pickHome) { S.home = { lat: e.latlng.lat, lng: e.latlng.lng, name: "地図で選んだ出発地" }; S.pickHome = false; save(); render(); toast("出発地を地図で選んだ場所にしました"); } });
-    if (pts.length > 1) map.fitBounds(pts, { padding: [20, 20] }); else map.setView(pts[0], 12);
+    map.on("click", (e) => { if (S.mode === "radius" && S.pickCenter) { S.center = { lat: e.latlng.lat, lng: e.latlng.lng, name: "地図で選んだ所" }; S.pickCenter = false; save(); render(); } else if (S.pickHome) { S.home = { lat: e.latlng.lat, lng: e.latlng.lng, name: "地図で選んだ出発地" }; S.pickHome = false; save(); render(); toast("出発地を地図で選んだ場所にしました"); }
+      else { // ピンは小さいので、少し外れて押しても一番近い店（指1本分まで）を選んだことにする
+        let b = null, bd = 24;
+        show.forEach((x) => { const d = map.latLngToContainerPoint([x.lat, x.lng]).distanceTo(e.containerPoint); if (d < bd) { bd = d; b = x; } });
+        if (b) onTap(b);
+      } });
+    if (keep) map.setView(keep.c, keep.z, { animate: false });
+    else if (pts.length > 1) map.fitBounds(pts, { padding: [20, 20] }); else map.setView(pts[0], 12);
   }
 
   // ---------- 画面 ----------
@@ -412,7 +423,7 @@
     main.querySelectorAll("[data-city]").forEach((b) => b.addEventListener("change", () => { const c = b.dataset.city; S.cities = b.checked ? S.cities.concat([c]) : S.cities.filter((x) => x !== c); S.area = ""; S.g = 0; re(); }));
     main.querySelectorAll("[data-g]").forEach((b) => b.addEventListener("click", () => { S.g = +b.dataset.g; re(); }));
     main.querySelectorAll("[data-off]").forEach((b) => b.addEventListener("click", () => { S.off.push(b.dataset.off); S.hand = S.hand.filter((x) => x !== b.dataset.off); re(); }));
-    main.querySelectorAll("[data-ev]").forEach((b) => b.addEventListener("click", () => { const u = up[+b.dataset.ev]; S.mode = "pick"; S.picked = u.st.map((x) => x.id); S.hand = []; S.date = u.ds; S.groups = 1; S.g = 0; re(); window.scrollTo(0, 0); }));
+    main.querySelectorAll("[data-ev]").forEach((b) => b.addEventListener("click", () => { const u = up[+b.dataset.ev]; S.mode = "pick"; S.picked = u.st.map((x) => x.id); S.hand = []; viewKey = null; S.date = u.ds; S.groups = 1; S.g = 0; re(); window.scrollTo(0, 0); }));
     main.querySelectorAll("[data-star]").forEach((b) => b.addEventListener("click", () => { const st = all().find((x) => x.id === b.dataset.star); if (st) toggleStar(st); re(); }));
     main.querySelectorAll("[data-never]").forEach((b) => b.addEventListener("click", () => {
       if (!b._sure) { b._sure = true; const t = b.textContent; b.textContent = "ずっと出さない？もう一度押す"; b.style.background = "#fde2e2"; setTimeout(() => { b._sure = false; b.textContent = t; b.style.background = ""; }, 4000); return; } // 1回の押し間違いで店が消えないように
@@ -432,11 +443,11 @@
     on("trNeverClear", "click", () => { S.never = []; re(); toast("もう行かない店を全部戻しました"); });
     on("trOffClear", "click", () => { S.off = []; re(); });
     on("trPickClear", "click", () => { S.picked = []; S.hand = []; re(); });
-    ["trHomeReset", "trHomeReset2"].forEach((id) => on(id, "click", () => { S.home = HOME0; S.pickHome = false; re(); toast("家から出発に戻しました"); }));
+    ["trHomeReset", "trHomeReset2"].forEach((id) => on(id, "click", () => { S.home = HOME0; S.pickHome = false; viewKey = null; re(); toast("家から出発に戻しました"); }));
     on("trHomeMap", "click", async () => { S.pickHome = true; save(); await render(); setTimeout(() => { const m = $("trPickMsg"), bar = document.querySelector(".bar"); if (m) window.scrollTo(0, m.getBoundingClientRect().top + window.scrollY - (bar ? bar.offsetHeight : 0) - 8); }, 50); });
     on("trCtrMap", "click", () => { S.pickCenter = true; re(); });
     on("trCtrHome", "click", () => { S.center = null; re(); });
-    const here = (f) => { if (!navigator.geolocation) return toast("このスマホでは現在地が取れません"); toast("現在地を調べています…"); navigator.geolocation.getCurrentPosition((p) => { f({ lat: p.coords.latitude, lng: p.coords.longitude }); re(); toast("現在地にしました"); }, () => toast("現在地を取れませんでした"), { enableHighAccuracy: true, timeout: 15000 }); };
+    const here = (f) => { if (!navigator.geolocation) return toast("このスマホでは現在地が取れません"); toast("現在地を調べています…"); navigator.geolocation.getCurrentPosition((p) => { f({ lat: p.coords.latitude, lng: p.coords.longitude }); viewKey = null; re(); toast("現在地にしました"); }, () => toast("現在地を取れませんでした"), { enableHighAccuracy: true, timeout: 15000 }); };
     on("trHomeHere", "click", () => here((p) => { S.home = Object.assign(p, { name: "現在地" }); }));
     on("trCtrHere", "click", () => here((p) => { S.center = Object.assign(p, { name: "現在地" }); }));
     on("trCsv", "click", () => { const d = new Date(); download("店回り_" + (d.getMonth() + 1) + "月" + d.getDate() + "日.csv", csvTS(res.order, res.sim)); });
@@ -483,7 +494,7 @@
       }
       if (!hits.length) { box.innerHTML = '<div class="note">見つかりませんでした。地域を足すか、住所で入れてください（電波も確かめてください）</div>'; return; }
       box.innerHTML = hits.map((x, i) => '<div class="tr-row"><button type="button" class="purchbtn" data-hit="' + i + '">ここから出発</button> <b>' + esc(x.name) + '</b> <span class="note">' + esc(x.sub) + "</span></div>").join("");
-      box.querySelectorAll("[data-hit]").forEach((b) => b.addEventListener("click", () => { const x = hits[+b.dataset.hit]; S.home = { lat: x.lat, lng: x.lng, name: x.name }; re(); toast("出発地を「" + x.name + "」にしました"); }));
+      box.querySelectorAll("[data-hit]").forEach((b) => b.addEventListener("click", () => { const x = hits[+b.dataset.hit]; S.home = { lat: x.lat, lng: x.lng, name: x.name }; viewKey = null; re(); toast("出発地を「" + x.name + "」にしました"); }));
     });
     on("trMyAdd", "click", async () => {
       const name = $("trMyName").value.trim(), addr = $("trMyAddr").value.trim(), hrs = $("trMyHrs").value.trim();
