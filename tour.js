@@ -433,7 +433,7 @@
     if (res.order.length) {
       h += '<div class="tr-sum"><b>' + hhmm(sim.leave) + "</b> に" + (pid(S.home) === pid(HOME0) ? "家" : esc(S.home.name)) + "を出る（最初の店まで約" + Math.round(sim.leg) + "分）</div>";
       if (res.order.length > 1) h += '<div class="tr-row"><button type="button" class="purchbtn" id="trRev">逆の順番にする</button>' + (S.ord.length ? ' <button type="button" class="purchbtn" id="trAuto">おすすめの順に戻す</button> <span class="note">自分で決めた順番です</span>' : "") + "</div>";
-      h += '<ol class="tr-list">' + sim.rows.map((r, i) => '<li><b>' + hhmm(r.arr) + "</b>着 " + esc(r.s.name) + (filled.has(r.s.id) ? "（近くから追加）" : "") + '<div class="note">' + (r.h ? "営業 " + esc(r.h.t) : "営業時間不明") + (r.late ? "　<b>閉店に間に合いません</b>" : "") + (r.s.note ? "　<b>" + esc(r.s.note) + "</b>" : "") + saleBadge(r.s) + (r.wait > 0 ? "（開店まで" + Math.round(r.wait) + "分待ち）" : "") + "　前から約" + r.km.toFixed(1) + "km・" + esc(r.s.address || "") + ' <button type="button" class="purchbtn" data-off="' + esc(r.s.id) + '">今日は外す</button> <button type="button" class="purchbtn" data-never="' + esc(r.s.id) + '">もう行かない</button> ' + starBtn(r.s) + "</div>" + (res.order.length > 1 ? '<div class="tr-row">' + (i ? '<button type="button" class="purchbtn" data-first="' + i + '">ここから回る</button> <button type="button" class="purchbtn" data-up="' + i + '">↑ 先に</button>' : "") + (i < res.order.length - 1 ? ' <button type="button" class="purchbtn" data-down="' + i + '">↓ 後に</button>' : "") + "</div>" : "") + "</li>").join("") + "</ol>";
+      h += '<ol class="tr-list">' + sim.rows.map((r, i) => '<li><b>' + hhmm(r.arr) + "</b>着 " + esc(r.s.name) + (filled.has(r.s.id) ? "（近くから追加）" : "") + rowBtns(r.s, i, res.order.length) + '<div class="note">' + (r.h ? "営業 " + esc(r.h.t) : "営業時間不明") + (r.late ? "　<b>閉店に間に合いません</b>" : "") + (r.s.note ? "　<b>" + esc(r.s.note) + "</b>" : "") + saleBadge(r.s) + (r.wait > 0 ? "（開店まで" + Math.round(r.wait) + "分待ち）" : "") + "　前から約" + r.km.toFixed(1) + "km・" + esc(r.s.address || "") + "</div>" + "</li>").join("") + "</ol>";
       if (S.back) h += '<div class="note">最後の店から家まで約' + sim.back.toFixed(1) + "km</div>";
       h += '<div class="actions"><button type="button" class="btn btn-primary" id="trCsv">ツーリングサポーター用に書き出す</button></div>';
       h += '<div class="actions">' + gmapLinks(res.order).map((u, i, a) => '<a class="btn" target="_blank" rel="noopener" href="' + esc(u) + '">Googleマップで開く' + (a.length > 1 ? "（" + (i + 1) + "/" + a.length + "）" : "") + "</a>").join("") + "</div>";
@@ -475,6 +475,11 @@
     const on = L.filter((x) => saleOn(x, S.date));
     return (on.length ? '　<span class="tr-sale">この日：' + on.map((x) => esc(x.t)).join("／") + "</span>" : "") + (L.length > on.length ? '　<span class="tr-sale2">' + L.filter((x) => !on.includes(x)).map((x) => esc(x.t.replace(/（.*/, "")) + (x.monthly ? "（毎月" + x.monthly.join("・") + "日）" : x.dates ? "（" + x.dates.map((d) => d.slice(5).replace("-", "/")).join("・") + "）" : "")).join("／") + "</span>" : "");
   }
+  // 一覧のボタンは、店の名前のすぐ下に、いつも同じ並び・同じ大きさで置く（使えないときも薄く残して場所を変えない）
+  const rowBtns = (s, i, n) => {
+    const b = (k, v, t, ng) => '<button type="button" class="purchbtn" data-' + k + '="' + esc(v) + '"' + (ng ? " disabled" : "") + ">" + t + "</button>";
+    return '<div class="tr-btns">' + b("off", s.id, "今日は外す") + b("never", s.id, "もう行かない") + starBtn(s) + b("first", i, "ここから回る", i === 0) + b("up", i, "↑ 先に", i === 0) + b("down", i, "↓ 後に", i === n - 1) + "</div>";
+  };
   const starBtn = (s) => '<button type="button" class="purchbtn tr-star" data-star="' + esc(s.id) + '">' + (starred(s) ? "★" : "☆") + "</button>";
   const cityKey = (s) => { const c = s.city || ""; const m = c.match(/^(.+?市)(.+区)$/); return m && m[1] !== "大阪市" ? m[1] : c; };
   AREAS["大阪市内"] = ["大阪市"];
@@ -491,7 +496,7 @@
     main.querySelectorAll("[data-ev]").forEach((b) => b.addEventListener("click", () => { const u = up[+b.dataset.ev]; S.mode = "pick"; S.picked = u.st.map((x) => x.id); S.hand = []; S.ord = []; viewKey = null; S.date = u.ds; S.groups = 1; S.g = 0; re(); window.scrollTo(0, 0); }));
     main.querySelectorAll("[data-star]").forEach((b) => b.addEventListener("click", () => { const st = all().find((x) => x.id === b.dataset.star); if (st) toggleStar(st); re(); }));
     main.querySelectorAll("[data-never]").forEach((b) => b.addEventListener("click", () => {
-      if (!b._sure) { b._sure = true; const t = b.textContent; b.textContent = "ずっと出さない？もう一度押す"; b.style.background = "#fde2e2"; setTimeout(() => { b._sure = false; b.textContent = t; b.style.background = ""; }, 4000); return; } // 1回の押し間違いで店が消えないように
+      if (!b._sure) { b._sure = true; const t = b.textContent; b.textContent = "もう一度押す"; b.style.background = "#fde2e2"; setTimeout(() => { b._sure = false; b.textContent = t; b.style.background = ""; }, 4000); return; } // 1回の押し間違いで店が消えないように
       if (!S.never.includes(b.dataset.never)) S.never.push(b.dataset.never); S.picked = S.picked.filter((x) => x !== b.dataset.never); S.hand = S.hand.filter((x) => x !== b.dataset.never); re(); toast("もう行かない店に入れました。下の「もう行かない店」から戻せます"); }));
     main.querySelectorAll("[data-unoff]").forEach((b) => b.addEventListener("click", () => { S.off = S.off.filter((x) => x !== b.dataset.unoff); re(); }));
     main.querySelectorAll("[data-unnever]").forEach((b) => b.addEventListener("click", () => { S.never = S.never.filter((x) => x !== b.dataset.unnever); re(); }));
