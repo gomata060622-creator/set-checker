@@ -266,15 +266,23 @@
   function csvTS(order, sim) {
     // ツーリングサポーターのMy地点：WKT,名前,説明（カンマ・改行なし、40文字まで）
     const cl = (t) => String(t).replace(/[,\r\n"]/g, " ").slice(0, 40);
-    let s = "WKT,名前,説明\r\n";
+    let s = "WKT,名前,説明"; // 改行はLFだけ・最後に空の行を付けない（付くと向こうで読み込めない）
     order.forEach((st, i) => {
       const r = sim.rows[i];
-      s += "POINT (" + st.lng + " " + st.lat + ")," + cl(String(i + 1).padStart(2, "0") + " " + st.name) + "," + cl(hhmm(r.arr) + "着 " + (r.h ? "営業" + r.h.t : "")) + "\r\n";
+      s += "\nPOINT (" + st.lng + " " + st.lat + ")," + cl(String(i + 1).padStart(2, "0") + " " + st.name) + "," + cl(hhmm(r.arr) + "着 " + (r.h ? "営業" + r.h.t : ""));
     });
     return s;
   }
-  function download(name, text) {
-    const b = new Blob([text], { type: "text/csv;charset=utf-8" });
+  // KML（ツーリングサポーターの「地点をインポート」は、ふつうのKMLを読める）
+  function kmlTS(order, sim) {
+    const cl = (t) => esc(String(t).replace(/[\r\n,]/g, " ").slice(0, 40));
+    return '<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2">\n<Document>\n<name>店回り</name>\n' + order.map((st, i) => {
+      const r = sim.rows[i];
+      return "<Placemark><name>" + cl(String(i + 1).padStart(2, "0") + " " + st.name) + "</name><description>" + cl(hhmm(r.arr) + "着 " + (r.h ? "営業" + r.h.t : "")) + "</description><Point><coordinates>" + st.lng + "," + st.lat + ",0</coordinates></Point></Placemark>";
+    }).join("\n") + "\n</Document>\n</kml>\n";
+  }
+  function download(name, text, type) {
+    const b = new Blob([text], { type: type || "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(b); a.download = name;
     document.body.appendChild(a); a.click();
@@ -435,9 +443,9 @@
       if (res.order.length > 1) h += '<div class="tr-row"><button type="button" class="purchbtn" id="trRev">逆の順番にする</button>' + (S.ord.length ? ' <button type="button" class="purchbtn" id="trAuto">おすすめの順に戻す</button> <span class="note">自分で決めた順番です</span>' : "") + "</div>";
       h += '<ol class="tr-list">' + sim.rows.map((r, i) => '<li><b>' + hhmm(r.arr) + "</b>着 " + esc(r.s.name) + (filled.has(r.s.id) ? "（近くから追加）" : "") + rowBtns(r.s, i, res.order.length) + '<div class="note">' + (r.h ? "営業 " + esc(r.h.t) : "営業時間不明") + (r.late ? "　<b>閉店に間に合いません</b>" : "") + (r.s.note ? "　<b>" + esc(r.s.note) + "</b>" : "") + saleBadge(r.s) + (r.wait > 0 ? "（開店まで" + Math.round(r.wait) + "分待ち）" : "") + "　前から約" + r.km.toFixed(1) + "km・" + esc(r.s.address || "") + "</div>" + "</li>").join("") + "</ol>";
       if (S.back) h += '<div class="note">最後の店から家まで約' + sim.back.toFixed(1) + "km</div>";
-      h += '<div class="actions"><button type="button" class="btn btn-primary" id="trCsv">ツーリングサポーター用に書き出す</button></div>';
+      h += '<div class="actions"><button type="button" class="btn btn-primary" id="trKml">ツーリングサポーター用に書き出す（KML）</button> <button type="button" class="btn" id="trCsv">CSVで書き出す</button></div>';
       h += '<div class="actions">' + gmapLinks(res.order).map((u, i, a) => '<a class="btn" target="_blank" rel="noopener" href="' + esc(u) + '">Googleマップで開く' + (a.length > 1 ? "（" + (i + 1) + "/" + a.length + "）" : "") + "</a>").join("") + "</div>";
-      h += '<div class="note">書き出したCSVは、ツーリングサポーターのWeb版マイページの「My地点」→「地点をインポート」で取り込めます（1回100件まで）。経由地は8か所までなので、9店以上の日はルートを分けてください。移動時間は、まっすぐの距離×1.3を速さで割った目安です。</div>';
+      h += '<div class="note">書き出したファイルは、ツーリングサポーターのWeb版マイページの「My地点」→「地点をインポート」で取り込めます（1回100件まで）。経由地は8か所までなので、9店以上の日はルートを分けてください。移動時間は、まっすぐの距離×1.3を速さで割った目安です。</div>';
     }
     const full = S.maxn > 0 && res.order.length >= S.maxn;
     if (res.left.length) h += '<details class="tr-box"' + (full ? "" : " open") + "><summary><b>" + (full ? "今日は入らない店（1日" + S.maxn + "店まで・" : "時間内に回れない店（") + res.left.length + "店）</b></summary>" + res.left.map((s) => '<div class="note">' + esc(s.name) + "（" + ((hoursOf(s, day) || {}).t || "営業時間不明") + "）" + (s.note ? " " + esc(s.note) : "") + saleBadge(s) + ' <button type="button" class="purchbtn" data-never="' + esc(s.id) + '">もう行かない</button> ' + starBtn(s) + "</div>").join("") + "</details>";
@@ -535,7 +543,9 @@
     const here = (f) => { if (!navigator.geolocation) return toast("このスマホでは現在地が取れません"); toast("現在地を調べています…"); navigator.geolocation.getCurrentPosition((p) => { f({ lat: p.coords.latitude, lng: p.coords.longitude }); viewKey = null; re(); toast("現在地にしました"); }, () => toast("現在地を取れませんでした"), { enableHighAccuracy: true, timeout: 15000 }); };
     on("trHomeHere", "click", () => here((p) => { S.home = Object.assign(p, { name: "現在地" }); }));
     on("trCtrHere", "click", () => here((p) => { S.center = Object.assign(p, { name: "現在地" }); }));
-    on("trCsv", "click", () => { const d = new Date(); download("店回り_" + (d.getMonth() + 1) + "月" + d.getDate() + "日.csv", csvTS(res.order, res.sim)); });
+    const fname = () => { const d = new Date(); return "店回り_" + (d.getMonth() + 1) + "月" + d.getDate() + "日"; };
+    on("trKml", "click", () => download(fname() + ".kml", kmlTS(res.order, res.sim), "application/vnd.google-earth.kml+xml"));
+    on("trCsv", "click", () => download(fname() + ".csv", csvTS(res.order, res.sim)));
     on("trHomeSet", "click", async () => {
       const q = $("trHomeAddr").value.trim(), box = $("trHomeHits");
       if (!q) return toast("店の名前や住所を入れてください");
