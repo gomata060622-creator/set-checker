@@ -305,14 +305,14 @@
       const s = document.createElement("script"); s.src = "leaflet.js"; s.onload = res; s.onerror = rej; document.head.appendChild(s);
     });
   }
-  let viewKey = null, zoomHome = false;
+  let viewKey = null, zoomHome = false, keepOnce = false;
   async function drawMap(el, cands, order, onTap) {
     try { await ensureLeaflet(); } catch (e) { el.innerHTML = '<div class="note">地図を読み込めませんでした（電波がないと地図は出ません）</div>'; return; }
     // 店を押すたびに地図が縮まないよう、範囲を変えていない間は今の位置と大きさのまま描き直す
     const vk = [S.mode, S.pref, S.area, S.cities.join(), S.mode === "radius" ? S.radius + "," + (S.center ? pid(S.center) : "") : "", S.groups, S.g].join("|");
     let keep = null;
-    if (map) { try { if (viewKey === vk) keep = { c: map.getCenter(), z: map.getZoom() }; map.remove(); } catch (e) {} map = null; }
-    viewKey = vk;
+    if (map) { try { if (viewKey === vk || keepOnce) keep = { c: map.getCenter(), z: map.getZoom() }; map.remove(); } catch (e) {} map = null; }
+    viewKey = vk; keepOnce = false;
     map = L.map(el, { zoomControl: true });
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
     layer = L.layerGroup().addTo(map);
@@ -402,7 +402,7 @@
         '<div class="tr-row">半径 <input type="range" id="trRad" min="1" max="30" step="1" value="' + S.radius + '"> <b>' + S.radius + "km</b></div>";
       if (S.pickCenter) h += '<div class="note"><b>地図の上で中心にしたい所を押してください</b></div>';
     } else {
-      h += '<div class="note">地図の店を押すと、回る店に入れたり外したりできます（' + S.picked.length + '店を選択中）。 <button type="button" class="purchbtn" id="trPickClear">選んだ店を全部外す</button></div>';
+      h += '<div class="note">地図の店を押すと、回る店に入れたり外したりできます（' + S.picked.length + '店を選択中）。</div>';
     }
 
     h += "</div>";
@@ -422,6 +422,7 @@
     else if (S.pickHome) h += '<div class="note" id="trPickMsg" style="background:#fff3cd;padding:6px"><b>地図の上の出発したい場所を押してください</b>（店のピンを押すと、その店から出発）</div>';
     else if (S.mode === "pick") h += '<div class="note">地図の店のピンを押すと回る店に入り、番号の付いた店を押すと外れます</div>';
     if (!pickMine && !S.pickHome && pid(S.home) !== pid(HOME0)) h += '<div class="note" style="background:#fff3cd;padding:6px"><b>今の出発地は「' + esc(S.home.name) + '」です（家ではありません）</b> <button type="button" class="purchbtn" id="trHomeReset2">家から出発に戻す</button></div>';
+    if (cands.length || S.picked.length) h += '<div class="tr-row"><button type="button" class="purchbtn" id="trPickClear">選んだ店・候補を全部リセット</button></div>';
     h += '<div id="trMap" class="tr-map"></div>';
     // 結果
     const sim = res.sim;
@@ -517,7 +518,8 @@
     on("trGrp", "change", (e) => { S.groups = +e.target.value; S.g = 0; re(); });
     on("trNeverClear", "click", () => { S.never = []; re(); toast("もう行かない店を全部戻しました"); });
     on("trOffClear", "click", () => { S.off = []; re(); });
-    on("trPickClear", "click", () => { S.picked = []; S.hand = []; S.ord = []; re(); });
+    // 地域・半径で出ている候補も残さず空にして、地図で1店ずつ選ぶ状態にする
+    on("trPickClear", "click", () => { S.mode = "pick"; S.picked = []; S.hand = []; S.ord = []; S.cities = []; S.area = ""; S.groups = 1; S.g = 0; keepOnce = true; re(); toast("全部リセットしました。地図の店を押して選んでください"); });
     ["trHomeReset", "trHomeReset2"].forEach((id) => on(id, "click", () => { S.home = HOME0; S.pickHome = false; viewKey = null; re(); toast("家から出発に戻しました"); }));
     const toMap = () => { setTimeout(() => { const m = $("trPickMsg"), bar = document.querySelector(".bar"); if (m) window.scrollTo(0, m.getBoundingClientRect().top + window.scrollY - (bar ? bar.offsetHeight : 0) - 8); }, 50); };
     on("trHomeMap", "click", async () => { pickMine = false; S.pickHome = true; save(); await render(); toMap(); });
