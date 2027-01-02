@@ -23,13 +23,13 @@
   };
   const WD = ["日", "月", "火", "水", "木", "金", "土"];
   let ST = null, loading = null, map = null, layer = null, mapEl = null;
-  let S = { home: HOME0, mode: "area", pref: "大阪府", cities: [], area: "", center: null, radius: 5, picked: [], off: [], dep: "10:00", stay: 60, speed: 20, back: true, groups: 1, g: 0, my: [], day: null, never: [], date: "", star: [], unstar: [], hand: [], fill: true, maxn: 7, arrMode: true };
+  let S = { home: HOME0, mode: "area", pref: "大阪府", cities: [], area: "", center: null, radius: 5, picked: [], off: [], dep: "10:00", stay: 60, speed: 20, back: true, groups: 1, g: 0, my: [], day: null, never: [], date: "", star: [], unstar: [], hand: [], ord: [], ordKey: "", fill: true, maxn: 7, arrMode: true };
   try { Object.assign(S, JSON.parse(localStorage.getItem(LS) || "{}")); } catch (e) {}
   if (!S.stay60) { S.stay = 60; S.stay60 = true; } // 1店60分を標準にした（2026-11-13）
   if (!(S.maxn >= 0) || !S.max7) { S.maxn = 7; S.max7 = true; } // 1日に回るのは最大7店を標準にした（2027-01-02）。0は上限なし
   if (/^家/.test((S.home || {}).name || "")) S.home = HOME0;
   S.pickHome = false; S.pickCenter = false; // 「地図で選ぶ」の待ち状態は、開き直したら持ち越さない
-  ["never", "star", "unstar", "picked", "off", "my", "cities", "hand"].forEach((k) => { if (!Array.isArray(S[k])) S[k] = []; });
+  ["never", "star", "unstar", "picked", "off", "my", "cities", "hand", "ord"].forEach((k) => { if (!Array.isArray(S[k])) S[k] = []; });
   // 星：大阪・京都・奈良・兵庫の店は最初から星つき（外したものは unstar に入る）
   const STAR_PREFS = ["大阪府", "京都府", "奈良県", "兵庫県"];
   // 兵庫は姫路の手前（高砂・加古川）まで。姫路市とそれより西は最初は星なし
@@ -190,8 +190,9 @@
       if (h && t < h.o) { wait = h.o - t; t = h.o; }
       if (S.arrMode && !rows.length) { wait = 0; leave = t - leg; } // 開店前に着かないように、出る時刻を遅らせる
       const arr = t;
-      if (h && arr + S.stay > h.c) ok = false;
-      rows.push({ s, arr, wait, h, km: dkm(pos, s) });
+      const late = !!(h && arr + S.stay > h.c);
+      if (late) ok = false;
+      rows.push({ s, arr, wait, h, late, km: dkm(pos, s) });
       t += S.stay; pos = s;
     }
     const backMin = S.back ? mins(pos, HOME0) : 0;
@@ -227,6 +228,38 @@
       }
     }
     return { order, left: list.filter((s) => !order.includes(s)), sim: simulate(order, day) };
+  }
+
+  // ---------- 自分で決めた順番 ----------
+  // 閉店に間に合わない店があっても止めずに比べる（間に合わない店は大きく不利にする）
+  const soft = (order, day) => { const q = simulate(order, day); return q.end + (S.arrMode ? q.leg * 1.02 : 0) + 600 * q.rows.filter((x) => x.late).length; };
+  const lates = (order, day) => simulate(order, day).rows.filter((x) => x.late).length;
+  // 最初の店を決めて、残りはいちばん効率のいい順にする
+  function bestFrom(first, others, day) {
+    let o = [first];
+    others.forEach((x) => { let b = null; for (let i = 1; i <= o.length; i++) { const t = o.slice(0, i).concat([x], o.slice(i)), c = soft(t, day); if (!b || c < b.c) b = { t, c }; } o = b.t; });
+    for (let g = 0, up = true; up && g < 50; g++) {
+      up = false;
+      for (let i = 1; i < o.length - 1; i++) for (let j = i + 1; j < o.length; j++) { const t = o.slice(0, i).concat(o.slice(i, j + 1).reverse(), o.slice(j + 1)); if (soft(t, day) + 0.01 < soft(o, day)) { o = t; up = true; } }
+    }
+    return o;
+  }
+  // 自分で決めた順番を守る。店が減っていたら、空いた分だけ、いちばん遠回りにならない所へ足す
+  function planManual(list, day, maxn) {
+    const by = new Map(list.map((x) => [x.id, x]));
+    let o = S.ord.map((id) => by.get(id)).filter(Boolean);
+    let rest = list.filter((x) => !o.includes(x));
+    const hs = rest.filter((x) => S.hand.includes(x.id));
+    for (const pool of [hs, rest.filter((x) => !hs.includes(x))]) {
+      let q = pool.slice();
+      while (q.length && !(maxn > 0 && o.length >= maxn)) {
+        const n0 = lates(o, day); let b = null;
+        for (const x of q) for (let i = 0; i <= o.length; i++) { const t = o.slice(0, i).concat([x], o.slice(i)), c = soft(t, day); if (!b || c < b.c) b = { t, c, x }; }
+        if (lates(b.t, day) > n0) break;
+        o = b.t; q = q.filter((x) => x !== b.x);
+      }
+    }
+    return { order: o, left: list.filter((x) => !o.includes(x)), sim: simulate(o, day) };
   }
 
   // ---------- 書き出し ----------
@@ -324,7 +357,7 @@
     if (!main) return;
     if (!ST) { main.innerHTML = '<div class="empty"><b>店のデータを読み込んでいます…</b></div>'; try { await load(); } catch (e) { main.innerHTML = '<div class="empty"><b>店のデータを読み込めませんでした</b><div class="note">一度電波のある所で開いてください。</div></div>'; return; } }
     if (!S.date || S.date < today()) S.date = today();
-    if (S.homeDate !== today()) { S.home = HOME0; S.off = []; S.hand = []; S.homeDate = today(); save(); } // 出発地・「今日は外す」・自分で選んだ店はその日だけ。次の日は元に戻す
+    if (S.homeDate !== today()) { S.home = HOME0; S.off = []; S.hand = []; S.ord = []; S.homeDate = today(); save(); } // 出発地・「今日は外す」・自分で選んだ店はその日だけ。次の日は元に戻す
     const day = new Date(S.date + "T00:00:00").getDay();
     const cands = candidates();
     const groups = split(cands, S.groups);
@@ -334,7 +367,10 @@
     let capped = 0;
     if (grp.length > MAX) { capped = grp.length; grp = grp.slice().sort((a, b) => S.hand.includes(b.id) - S.hand.includes(a.id) || km(S.home, a) - km(S.home, b)).slice(0, MAX); }
     if (grp.length && navigator.onLine !== false) fetchDur((pid(S.home) === pid(HOME0) ? [S.home] : [S.home, HOME0]).concat(grp));
-    const res = plan(grp, day, null, S.maxn);
+    const ok = [S.mode, S.pref, S.area, S.cities.join(), S.radius, S.date, S.groups, S.g].join("|");
+    if (S.ordKey !== ok) { S.ord = []; S.ordKey = ok; } // 範囲や日を変えたら、自分で決めた順番は終わり
+    const res = S.ord.length ? planManual(grp, day, S.maxn) : plan(grp, day, null, S.maxn);
+    if (S.ord.length) { S.ord = res.order.map((s) => s.id); save(); }
     lastOrder = res.order.map((s) => s.id);
     const prefs = [...new Set(all().map((s) => s.pref))].filter(Boolean);
     const cities = [...new Set(all().filter((s) => s.pref === S.pref).map((s) => cityKey(s)))].sort((a, b) => a.localeCompare(b, "ja"));
@@ -395,7 +431,8 @@
     h += '<div class="tr-sum">候補 ' + grp.length + "店のうち <b>" + res.order.length + "店</b> 回れます" + (res.order.length ? "（" + hhmm(sim.leave) + "出発 → " + hhmm(sim.end) + (S.back ? "帰着" : "最後の店を出る") + "）" : "") + "</div>";
     if (res.order.length) {
       h += '<div class="tr-sum"><b>' + hhmm(sim.leave) + "</b> に" + (pid(S.home) === pid(HOME0) ? "家" : esc(S.home.name)) + "を出る（最初の店まで約" + Math.round(sim.leg) + "分）</div>";
-      h += '<ol class="tr-list">' + sim.rows.map((r, i) => '<li><b>' + hhmm(r.arr) + "</b>着 " + esc(r.s.name) + (filled.has(r.s.id) ? "（近くから追加）" : "") + '<div class="note">' + (r.h ? "営業 " + esc(r.h.t) : "営業時間不明") + (r.s.note ? "　<b>" + esc(r.s.note) + "</b>" : "") + saleBadge(r.s) + (r.wait > 0 ? "（開店まで" + Math.round(r.wait) + "分待ち）" : "") + "　前から約" + r.km.toFixed(1) + "km・" + esc(r.s.address || "") + ' <button type="button" class="purchbtn" data-off="' + esc(r.s.id) + '">今日は外す</button> <button type="button" class="purchbtn" data-never="' + esc(r.s.id) + '">もう行かない</button> ' + starBtn(r.s) + "</div></li>").join("") + "</ol>";
+      if (res.order.length > 1) h += '<div class="tr-row"><button type="button" class="purchbtn" id="trRev">逆の順番にする</button>' + (S.ord.length ? ' <button type="button" class="purchbtn" id="trAuto">おすすめの順に戻す</button> <span class="note">自分で決めた順番です</span>' : "") + "</div>";
+      h += '<ol class="tr-list">' + sim.rows.map((r, i) => '<li><b>' + hhmm(r.arr) + "</b>着 " + esc(r.s.name) + (filled.has(r.s.id) ? "（近くから追加）" : "") + '<div class="note">' + (r.h ? "営業 " + esc(r.h.t) : "営業時間不明") + (r.late ? "　<b>閉店に間に合いません</b>" : "") + (r.s.note ? "　<b>" + esc(r.s.note) + "</b>" : "") + saleBadge(r.s) + (r.wait > 0 ? "（開店まで" + Math.round(r.wait) + "分待ち）" : "") + "　前から約" + r.km.toFixed(1) + "km・" + esc(r.s.address || "") + ' <button type="button" class="purchbtn" data-off="' + esc(r.s.id) + '">今日は外す</button> <button type="button" class="purchbtn" data-never="' + esc(r.s.id) + '">もう行かない</button> ' + starBtn(r.s) + "</div>" + (res.order.length > 1 ? '<div class="tr-row">' + (i ? '<button type="button" class="purchbtn" data-first="' + i + '">ここから回る</button> <button type="button" class="purchbtn" data-up="' + i + '">↑ 先に</button>' : "") + (i < res.order.length - 1 ? ' <button type="button" class="purchbtn" data-down="' + i + '">↓ 後に</button>' : "") + "</div>" : "") + "</li>").join("") + "</ol>";
       if (S.back) h += '<div class="note">最後の店から家まで約' + sim.back.toFixed(1) + "km</div>";
       h += '<div class="actions"><button type="button" class="btn btn-primary" id="trCsv">ツーリングサポーター用に書き出す</button></div>';
       h += '<div class="actions">' + gmapLinks(res.order).map((u, i, a) => '<a class="btn" target="_blank" rel="noopener" href="' + esc(u) + '">Googleマップで開く' + (a.length > 1 ? "（" + (i + 1) + "/" + a.length + "）" : "") + "</a>").join("") + "</div>";
@@ -450,7 +487,7 @@
     main.querySelectorAll("[data-city]").forEach((b) => b.addEventListener("change", () => { const c = b.dataset.city; S.cities = b.checked ? S.cities.concat([c]) : S.cities.filter((x) => x !== c); S.area = ""; S.g = 0; re(); }));
     main.querySelectorAll("[data-g]").forEach((b) => b.addEventListener("click", () => { S.g = +b.dataset.g; re(); }));
     main.querySelectorAll("[data-off]").forEach((b) => b.addEventListener("click", () => { S.off.push(b.dataset.off); S.hand = S.hand.filter((x) => x !== b.dataset.off); re(); }));
-    main.querySelectorAll("[data-ev]").forEach((b) => b.addEventListener("click", () => { const u = up[+b.dataset.ev]; S.mode = "pick"; S.picked = u.st.map((x) => x.id); S.hand = []; viewKey = null; S.date = u.ds; S.groups = 1; S.g = 0; re(); window.scrollTo(0, 0); }));
+    main.querySelectorAll("[data-ev]").forEach((b) => b.addEventListener("click", () => { const u = up[+b.dataset.ev]; S.mode = "pick"; S.picked = u.st.map((x) => x.id); S.hand = []; S.ord = []; viewKey = null; S.date = u.ds; S.groups = 1; S.g = 0; re(); window.scrollTo(0, 0); }));
     main.querySelectorAll("[data-star]").forEach((b) => b.addEventListener("click", () => { const st = all().find((x) => x.id === b.dataset.star); if (st) toggleStar(st); re(); }));
     main.querySelectorAll("[data-never]").forEach((b) => b.addEventListener("click", () => {
       if (!b._sure) { b._sure = true; const t = b.textContent; b.textContent = "ずっと出さない？もう一度押す"; b.style.background = "#fde2e2"; setTimeout(() => { b._sure = false; b.textContent = t; b.style.background = ""; }, 4000); return; } // 1回の押し間違いで店が消えないように
@@ -468,10 +505,19 @@
     on("trSpd", "change", (e) => { S.speed = +e.target.value; re(); });
     on("trBack", "change", (e) => { S.back = e.target.checked; re(); });
     on("trFill", "change", (e) => { S.fill = e.target.checked; re(); });
+    // 順番の入れ替え
+    const dayNow = new Date(S.date + "T00:00:00").getDay(), ids = res.order.map((x) => x.id);
+    const setOrd = (a, t) => { S.ord = a; re(); toast(t); };
+    const swap = (i, j) => { const a = ids.slice(); [a[i], a[j]] = [a[j], a[i]]; setOrd(a, "「" + res.order[i].name + "」を" + (j + 1) + "番目にしました"); };
+    main.querySelectorAll("[data-up]").forEach((b) => b.addEventListener("click", () => swap(+b.dataset.up, +b.dataset.up - 1)));
+    main.querySelectorAll("[data-down]").forEach((b) => b.addEventListener("click", () => swap(+b.dataset.down, +b.dataset.down + 1)));
+    main.querySelectorAll("[data-first]").forEach((b) => b.addEventListener("click", () => { const f = res.order[+b.dataset.first]; setOrd(bestFrom(f, res.order.filter((x) => x !== f), dayNow).map((x) => x.id), "「" + f.name + "」から回る順にしました"); }));
+    on("trRev", "click", () => setOrd(ids.slice().reverse(), "逆の順番にしました"));
+    on("trAuto", "click", () => setOrd([], "おすすめの順に戻しました"));
     on("trGrp", "change", (e) => { S.groups = +e.target.value; S.g = 0; re(); });
     on("trNeverClear", "click", () => { S.never = []; re(); toast("もう行かない店を全部戻しました"); });
     on("trOffClear", "click", () => { S.off = []; re(); });
-    on("trPickClear", "click", () => { S.picked = []; S.hand = []; re(); });
+    on("trPickClear", "click", () => { S.picked = []; S.hand = []; S.ord = []; re(); });
     ["trHomeReset", "trHomeReset2"].forEach((id) => on(id, "click", () => { S.home = HOME0; S.pickHome = false; viewKey = null; re(); toast("家から出発に戻しました"); }));
     const toMap = () => { setTimeout(() => { const m = $("trPickMsg"), bar = document.querySelector(".bar"); if (m) window.scrollTo(0, m.getBoundingClientRect().top + window.scrollY - (bar ? bar.offsetHeight : 0) - 8); }, 50); };
     on("trHomeMap", "click", async () => { pickMine = false; S.pickHome = true; save(); await render(); toMap(); });
