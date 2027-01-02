@@ -378,7 +378,7 @@
   }
 
   // ---------- 画面 ----------
-  let host = null, lastOrder = [];
+  let host = null, lastOrder = [], saleOpen = false;
   async function render(el) {
     if (el) host = el;
     const main = host;
@@ -403,17 +403,24 @@
     const prefs = [...new Set(all().map((s) => s.pref))].filter(Boolean);
     const cities = [...new Set(all().filter((s) => s.pref === S.pref).map((s) => cityKey(s)))].sort((a, b) => a.localeCompare(b, "ja"));
     let h = '<section class="tr">';
-    h += '<div class="callout"><div><b>店回り</b>（回る店を選ぶと、閉店に間に合う効率のいい順を出します）</div>' +
-      '<div class="note">出発：' + esc(S.home.name) + '　<button type="button" class="purchbtn" id="trHomeHere">現在地にする</button> <button type="button" class="purchbtn" id="trHomeMap">地図で出発地を選ぶ</button> <button type="button" class="purchbtn" id="trHomeReset">家に戻す</button> <button type="button" class="purchbtn" id="trMyHome">家の場所を決める</button>' +
-      '<div class="tr-row"><input type="text" id="trHomeAddr" placeholder="店の名前と地域・住所（例：エナジーモータースタイル 伊丹）" style="flex:1;min-width:12em"> <button type="button" class="purchbtn" id="trHomeSet">探す</button></div><div id="trHomeHits"></div></div></div>';
+    h += '<details class="tr-box"><summary><b>店回り</b>　出発：' + esc(S.home.name) + '（変える）</summary><div class="note"><button type="button" class="purchbtn" id="trHomeHere">現在地にする</button> <button type="button" class="purchbtn" id="trHomeMap">地図で出発地を選ぶ</button> <button type="button" class="purchbtn" id="trHomeReset">家に戻す</button> <button type="button" class="purchbtn" id="trMyHome">家の場所を決める</button>' +
+      '<div class="tr-row"><input type="text" id="trHomeAddr" placeholder="店の名前と地域・住所（例：エナジーモータースタイル 伊丹）" style="flex:1;min-width:12em"> <button type="button" class="purchbtn" id="trHomeSet">探す</button></div><div id="trHomeHits"></div></div></details>';
     // セール・イベントの一覧（星の店だけ）
     const up = upcoming(14);
     if (up.length || (NEWS && NEWS.news && NEWS.news.length)) {
-      h += '<details class="tr-box" open><summary><b>セール・イベント（星の店・2週間）</b></summary>';
+      const evs = [], md = (d) => d.getMonth() + 1 + "/" + d.getDate() + "(" + WD[d.getDay()] + ")";
       up.forEach((u, i) => {
-        const prefs = {}; u.st.forEach((x) => { const k = x.pref.replace(/[府県]$/, "") + " " + cityKey(x).replace(/^大阪市/, ""); prefs[k] = (prefs[k] || 0) + 1; });
-        h += '<div class="tr-ev"><b>' + (u.d.getMonth() + 1) + "/" + u.d.getDate() + "(" + WD[u.d.getDay()] + ")</b> " + esc(u.sale.t) + "　" + u.st.length + "店" +
-          '<div class="note">' + Object.entries(prefs).map(([k, n]) => esc(k) + (n > 1 ? "×" + n : "")).join("・") + '</div><button type="button" class="purchbtn" data-ev="' + i + '">この日にこの店を回る</button></div>';
+        const k = u.sale.t + "|" + u.st.map((x) => x.id).sort().join();
+        let e = evs.find((x) => x.k === k);
+        if (!e) evs.push((e = { k, u, days: [] }));
+        e.days.push({ d: u.d, i });
+      });
+      const sd = new Date(S.date + "T00:00:00").toDateString(), now = evs.filter((e) => e.days.some((x) => x.d.toDateString() === sd));
+      h += '<details class="tr-box" id="trSale"' + (saleOpen ? " open" : "") + "><summary><b>セール</b>　" + (now.length ? '<span class="tr-sale">この日：' + now.map((e) => esc(e.u.sale.t.replace(/（.*/, "")) + e.u.st.length + "店").join("／") + "</span>" : "この日はなし") + "</summary>";
+      evs.forEach((e) => {
+        const prefs = {}; e.u.st.forEach((x) => { const k = x.pref.replace(/[府県]$/, "") + " " + cityKey(x).replace(/^大阪市/, ""); prefs[k] = (prefs[k] || 0) + 1; });
+        h += '<div class="tr-ev"><b>' + esc(e.u.sale.t) + "</b>　" + e.u.st.length + '店<div class="tr-row"><span class="note">この日に回る：</span>' +
+          e.days.map((x) => '<button type="button" class="purchbtn" data-ev="' + x.i + '">' + md(x.d) + "</button>").join("") + '</div><details><summary class="note">店のある所</summary><div class="note">' + Object.entries(prefs).map(([k, n]) => esc(k) + (n > 1 ? "×" + n : "")).join("・") + "</div></details></div>";
       });
       if (NEWS && NEWS.news) NEWS.news.forEach((n) => { h += '<div class="note">' + esc(n.d.slice(5).replace("-", "/")) + " " + esc(n.t) + "</div>"; });
       h += '<div class="note">' + esc((NEWS && NEWS.made) || "") + "時点のブックオフの各店ページから（毎週更新）</div></details>";
@@ -451,18 +458,21 @@
     else if (S.mode === "pick") h += '<div class="note">地図の店のピンを押すと回る店に入り、番号の付いた店を押すと外れます</div>';
     if (!pickMine && !S.pickHome && pid(S.home) !== pid(HOME0)) h += '<div class="note" style="background:#fff3cd;padding:6px"><b>今の出発地は「' + esc(S.home.name) + '」です（家ではありません）</b> <button type="button" class="purchbtn" id="trHomeReset2">家から出発に戻す</button></div>';
     if (cands.length || S.picked.length) h += '<div class="tr-row"><button type="button" class="purchbtn" id="trPickClear">選んだ店・候補を全部リセット</button></div>';
-    h += '<div id="trMap" class="tr-map"></div>';
+    h += '<div class="tr-two"><div id="trMap" class="tr-map"></div><div class="tr-side">';
     // 結果
     const sim = res.sim;
-    if (capped) h += '<div class="note"><b>候補が' + capped + '店あるので、出発地に近い' + MAX + '店で計算しています。</b>範囲をしぼるか「分ける」を増やしてください。</div>';
-    const dnote = durState === "道路" && grp.every((x) => road(S.home, x)) ? "移動時間は道路で計算" : durState === "取得中" ? "道路の時間を調べています…" : "移動時間は目安（まっすぐの距離×1.3）";
-    h += '<div class="note">' + dnote + "</div>";
     h += '<div class="tr-sum">候補 ' + grp.length + "店のうち <b>" + res.order.length + "店</b> 回れます" + (res.order.length ? "（" + hhmm(sim.leave) + "出発 → " + hhmm(sim.end) + (S.back ? "帰着" : "最後の店を出る") + "）" : "") + "</div>";
     if (res.order.length) {
       h += '<div class="tr-sum"><b>' + hhmm(sim.leave) + "</b> に" + (pid(S.home) === pid(HOME0) ? "家" : esc(S.home.name)) + "を出る（最初の店まで約" + Math.round(sim.leg) + "分）</div>";
       if (res.order.length > 1) h += '<div class="tr-row"><button type="button" class="purchbtn" id="trRev">逆の順番にする</button>' + (S.ord.length ? ' <button type="button" class="purchbtn" id="trAuto">おすすめの順に戻す</button> <span class="note">自分で決めた順番です</span>' : "") + "</div>";
-      h += '<ol class="tr-list">' + sim.rows.map((r, i) => '<li><b>' + hhmm(r.arr) + "</b>着 " + esc(r.s.name) + (filled.has(r.s.id) ? "（近くから追加）" : "") + rowBtns(r.s, i, res.order.length) + '<div class="note">' + (r.h ? "営業 " + esc(r.h.t) : "営業時間不明") + (r.late ? "　<b>閉店に間に合いません</b>" : "") + (r.s.note ? "　<b>" + esc(r.s.note) + "</b>" : "") + saleBadge(r.s) + (r.wait > 0 ? "（開店まで" + Math.round(r.wait) + "分待ち）" : "") + "　前から約" + r.km.toFixed(1) + "km・" + esc(r.s.address || "") + "</div>" + "</li>").join("") + "</ol>";
+      h += '<ol class="tr-list">' + sim.rows.map((r, i) => '<li><b>' + hhmm(r.arr) + "</b>着 " + esc(r.s.name) + (filled.has(r.s.id) ? "（近くから追加）" : "") + rowBtns(r.s, i, res.order.length) + '<div class="note">' + (r.h ? "営業 " + esc(r.h.t) : "営業時間不明") + (r.late ? "　<b>閉店に間に合いません</b>" : "") + (r.s.note ? "　<b>" + esc(r.s.note) + "</b>" : "") + saleBadge(r.s) + (r.wait > 0 ? "（開店まで" + Math.round(r.wait) + "分待ち）" : "") + "　前から約" + r.km.toFixed(1) + "km" + '<span class="tr-addr">・' + esc(r.s.address || "") + "</span></div>" + "</li>").join("") + "</ol>";
       if (S.back) h += '<div class="note">最後の店から家まで約' + sim.back.toFixed(1) + "km</div>";
+    }
+    h += "</div></div>";
+    if (capped) h += '<div class="note"><b>候補が' + capped + '店あるので、出発地に近い' + MAX + '店で計算しています。</b>範囲をしぼるか「分ける」を増やしてください。</div>';
+    const dnote = durState === "道路" && grp.every((x) => road(S.home, x)) ? "移動時間は道路で計算" : durState === "取得中" ? "道路の時間を調べています…" : "移動時間は目安（まっすぐの距離×1.3）";
+    h += '<div class="note">' + dnote + "</div>";
+    if (res.order.length) {
       h += '<div class="actions"><button type="button" class="btn btn-primary" id="trCopy">この順番をコピー（Claudeに頼む）</button></div>';
       h += '<div class="actions"><button type="button" class="btn" id="trKml">ツーリングサポーター用に書き出す（KML）</button> <button type="button" class="btn" id="trCsv">CSVで書き出す</button></div>';
       h += '<div class="actions">' + gmapLinks(res.order).map((u, i, a) => '<a class="btn" target="_blank" rel="noopener" href="' + esc(u) + '">Googleマップで開く' + (a.length > 1 ? "（" + (i + 1) + "/" + a.length + "）" : "") + "</a>").join("") + "</div>";
@@ -502,12 +512,12 @@
     const L = salesOf(s);
     if (!L.length) return "";
     const on = L.filter((x) => saleOn(x, S.date));
-    return (on.length ? '　<span class="tr-sale">この日：' + on.map((x) => esc(x.t)).join("／") + "</span>" : "") + (L.length > on.length ? '　<span class="tr-sale2">' + L.filter((x) => !on.includes(x)).map((x) => esc(x.t.replace(/（.*/, "")) + (x.monthly ? "（毎月" + x.monthly.join("・") + "日）" : x.dates ? "（" + x.dates.map((d) => d.slice(5).replace("-", "/")).join("・") + "）" : "")).join("／") + "</span>" : "");
+    return (on.length ? '　<span class="tr-sale">この日：' + on.map((x) => esc(x.t.replace(/（.*/, ""))).join("／") + "</span>" : "") + (L.length > on.length ? '　<span class="tr-sale2">' + L.filter((x) => !on.includes(x)).map((x) => esc(x.t.replace(/（.*/, "")) + (x.monthly ? "（毎月" + x.monthly.join("・") + "日）" : x.dates ? "（" + x.dates.map((d) => d.slice(5).replace("-", "/")).join("・") + "）" : "")).join("／") + "</span>" : "");
   }
   // 一覧のボタンは、店の名前のすぐ下に、いつも同じ並び・同じ大きさで置く（使えないときも薄く残して場所を変えない）
   const rowBtns = (s, i, n) => {
     const b = (k, v, t, ng) => '<button type="button" class="purchbtn" data-' + k + '="' + esc(v) + '"' + (ng ? " disabled" : "") + ">" + t + "</button>";
-    return '<div class="tr-btns">' + b("off", s.id, "今日は外す") + b("never", s.id, "もう行かない") + starBtn(s) + b("first", i, "ここから回る", i === 0) + b("up", i, "↑ 先に", i === 0) + b("down", i, "↓ 後に", i === n - 1) + "</div>";
+    return '<div class="tr-btns">' + b("up", i, "↑", i === 0) + b("down", i, "↓", i === n - 1) + b("first", i, "1番に", i === 0) + b("off", s.id, "外す") + starBtn(s) + b("never", s.id, "行かない") + "</div>";
   };
   const starBtn = (s) => '<button type="button" class="purchbtn tr-star" data-star="' + esc(s.id) + '">' + (starred(s) ? "★" : "☆") + "</button>";
   const cityKey = (s) => { const c = s.city || ""; const m = c.match(/^(.+?市)(.+区)$/); return m && m[1] !== "大阪市" ? m[1] : c; };
@@ -566,6 +576,7 @@
     on("trCtrHere", "click", () => here((p) => { S.center = Object.assign(p, { name: "現在地" }); }));
     const fname = () => { const d = new Date(); return "店回り_" + (d.getMonth() + 1) + "月" + d.getDate() + "日"; };
     on("trCopy", "click", async () => toast(await copyText(askText(res.order)) ? "コピーしました。Claudeのチャットに貼って送ってください" : "コピーできませんでした。もう一度押してください"));
+    on("trSale", "toggle", (e) => { if (e.target.id === "trSale") saleOpen = e.target.open; });
     on("trKml", "click", () => download(fname() + ".kml", kmlTS(res.order, res.sim), "application/vnd.google-earth.kml+xml"));
     on("trCsv", "click", () => download(fname() + ".csv", csvTS(res.order, res.sim)));
     on("trHomeSet", "click", async () => {

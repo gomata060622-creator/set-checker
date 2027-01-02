@@ -213,8 +213,20 @@ td.own .mark { font-size: 9px; font-weight: 400; color: var(--miss-fg); margin-l
 .tr-cand.tr-my { background: #2e8b57; }
 .tr-other { background: #9aa0a6; }
 .tr-off { background: #555; opacity: .5; }
-.tr-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; max-width: 360px; margin: 6px 0; }
-.tr-btns .purchbtn { width: 100%; margin: 0; padding-left: 2px; padding-right: 2px; white-space: nowrap; min-height: 38px; }
+.tr .purchbtn { padding: 3px 8px; margin: 0; min-height: 30px; font-size: 12px; }
+.tr .btn { padding: 6px 10px; font-size: 13px; min-height: 36px; }
+.tr .tr-box { margin: 6px 0; padding: 6px 8px; }
+.tr-btns { display: grid; grid-template-columns: 1fr 1fr 1.4fr 1.2fr 1fr 1.7fr; gap: 4px; max-width: 360px; margin: 3px 0; }
+.tr .tr-btns .purchbtn { width: 100%; padding: 2px 0; white-space: nowrap; min-height: 32px; }
+@media (min-width: 760px) {
+  .tr .tr-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 400px); gap: 14px; align-items: start; }
+  .tr .tr-two .tr-map { height: min(600px, calc(100vh - 150px)); margin: 0; }
+  .tr .tr-side .tr-sum { font-size: 13px; margin: 2px 0; }
+  .tr .tr-side .tr-list li { margin: 4px 0; }
+  .tr .tr-side .tr-list .note { font-size: 11px; line-height: 1.35; }
+  .tr .tr-side .tr-addr { display: none; }
+  .tr .tr-side .tr-btns .purchbtn { min-height: 26px; }
+}
 .tr-btns .purchbtn:disabled { opacity: .35; }
 .tr-home { background: #2e8b57; width: 26px; height: 26px; }
 .tr-dep { background: #1a5fb4; }
