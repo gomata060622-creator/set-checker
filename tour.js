@@ -288,6 +288,22 @@
     document.body.appendChild(a); a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   }
+  // Claudeに貼って「ツーリングサポーターに保存して」と頼むための文（家の住所は書かない）
+  function askText(order) {
+    const d = (S.date || "").split("-"), home = pid(S.home) === pid(HOME0);
+    return "この順番で、ツーリングサポーターにルートを保存してください。\n" + (d.length === 3 ? "日にち：" + +d[1] + "月" + +d[2] + "日\n" : "") +
+      "出発：" + (home ? "家" : S.home.name + "（" + S.home.lat + "," + S.home.lng + "）") + "\n" +
+      order.map((s, i) => i + 1 + ". " + s.name + "（" + (s.address || s.lat + "," + s.lng) + "）").join("\n") + "\n" +
+      "最後：" + (S.back ? "家に帰る" : "最後の店で終わり");
+  }
+  async function copyText(t) {
+    try { await navigator.clipboard.writeText(t); return true; } catch (e) {}
+    const a = document.createElement("textarea");
+    a.value = t; a.readOnly = true; a.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+    document.body.appendChild(a); a.select(); a.setSelectionRange(0, t.length);
+    let ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
+    a.remove(); return ok;
+  }
   function gmapLinks(order, lv) {
     // 位置の数字だけだと近くの別の建物の名前が出るので、店は名前と住所で渡す（自分で足した店だけは位置の数字）
     // リンクは2048文字までなので、長いときは 住所→市区→名前だけ の順に短くする
@@ -447,7 +463,8 @@
       if (res.order.length > 1) h += '<div class="tr-row"><button type="button" class="purchbtn" id="trRev">逆の順番にする</button>' + (S.ord.length ? ' <button type="button" class="purchbtn" id="trAuto">おすすめの順に戻す</button> <span class="note">自分で決めた順番です</span>' : "") + "</div>";
       h += '<ol class="tr-list">' + sim.rows.map((r, i) => '<li><b>' + hhmm(r.arr) + "</b>着 " + esc(r.s.name) + (filled.has(r.s.id) ? "（近くから追加）" : "") + rowBtns(r.s, i, res.order.length) + '<div class="note">' + (r.h ? "営業 " + esc(r.h.t) : "営業時間不明") + (r.late ? "　<b>閉店に間に合いません</b>" : "") + (r.s.note ? "　<b>" + esc(r.s.note) + "</b>" : "") + saleBadge(r.s) + (r.wait > 0 ? "（開店まで" + Math.round(r.wait) + "分待ち）" : "") + "　前から約" + r.km.toFixed(1) + "km・" + esc(r.s.address || "") + "</div>" + "</li>").join("") + "</ol>";
       if (S.back) h += '<div class="note">最後の店から家まで約' + sim.back.toFixed(1) + "km</div>";
-      h += '<div class="actions"><button type="button" class="btn btn-primary" id="trKml">ツーリングサポーター用に書き出す（KML）</button> <button type="button" class="btn" id="trCsv">CSVで書き出す</button></div>';
+      h += '<div class="actions"><button type="button" class="btn btn-primary" id="trCopy">この順番をコピー（Claudeに頼む）</button></div>';
+      h += '<div class="actions"><button type="button" class="btn" id="trKml">ツーリングサポーター用に書き出す（KML）</button> <button type="button" class="btn" id="trCsv">CSVで書き出す</button></div>';
       h += '<div class="actions">' + gmapLinks(res.order).map((u, i, a) => '<a class="btn" target="_blank" rel="noopener" href="' + esc(u) + '">Googleマップで開く' + (a.length > 1 ? "（" + (i + 1) + "/" + a.length + "）" : "") + "</a>").join("") + "</div>";
       h += '<div class="note">書き出したファイルは、ツーリングサポーターのWeb版マイページの「My地点」→「地点をインポート」で取り込めます（1回100件まで）。経由地は8か所までなので、9店以上の日はルートを分けてください。移動時間は、まっすぐの距離×1.3を速さで割った目安です。</div>';
     }
@@ -548,6 +565,7 @@
     on("trHomeHere", "click", () => here((p) => { S.home = Object.assign(p, { name: "現在地" }); }));
     on("trCtrHere", "click", () => here((p) => { S.center = Object.assign(p, { name: "現在地" }); }));
     const fname = () => { const d = new Date(); return "店回り_" + (d.getMonth() + 1) + "月" + d.getDate() + "日"; };
+    on("trCopy", "click", async () => toast(await copyText(askText(res.order)) ? "コピーしました。Claudeのチャットに貼って送ってください" : "コピーできませんでした。もう一度押してください"));
     on("trKml", "click", () => download(fname() + ".kml", kmlTS(res.order, res.sim), "application/vnd.google-earth.kml+xml"));
     on("trCsv", "click", () => download(fname() + ".csv", csvTS(res.order, res.sim)));
     on("trHomeSet", "click", async () => {
