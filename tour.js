@@ -288,9 +288,13 @@
     document.body.appendChild(a); a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   }
-  function gmapLinks(order) {
+  function gmapLinks(order, lv) {
+    // 位置の数字だけだと近くの別の建物の名前が出るので、店は名前と住所で渡す（自分で足した店だけは位置の数字）
+    // リンクは2048文字までなので、長いときは 住所→市区→名前だけ の順に短くする
+    lv = lv || 0;
+    const nm = (s) => s.chain === "my" || !s.address ? s.lat + "," + s.lng : (s.name + (lv === 0 ? " " + s.address : lv === 1 ? " " + (s.city || "") : "")).replace(/\|/g, " ").trim();
     // Googleマップは経由地9か所まで。多いときは分ける
-    const pts = order.map((s) => s.lat + "," + s.lng), home = HOME0.lat + "," + HOME0.lng;
+    const pts = order.map(nm), home = HOME0.lat + "," + HOME0.lng;
     const out = [];
     let start = S.home.lat + "," + S.home.lng, i = 0;
     while (i < pts.length) {
@@ -302,7 +306,7 @@
       out.push("https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=" + encodeURIComponent(start) + "&destination=" + encodeURIComponent(dest) + (wps.length ? "&waypoints=" + encodeURIComponent(wps.join("|")) : ""));
       start = chunk[chunk.length - 1];
     }
-    return out;
+    return lv < 2 && out.some((u) => u.length > 2000) ? gmapLinks(order, lv + 1) : out;
   }
 
   // ---------- 地図 ----------
